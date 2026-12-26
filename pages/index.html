@@ -374,17 +374,33 @@
         });
 
         function getLocation() {
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(function(pos) {
+            const locText = document.getElementById("loc-text");
+            if (!navigator.geolocation) {
+                locText.innerHTML = "❌ Geolocation is not supported by this browser. Please search or tap the map.";
+                return;
+            }
+            locText.innerHTML = "⏳ Detecting your GPS location (allow location permission if prompted)...";
+            navigator.geolocation.getCurrentPosition(
+                function(pos) {
                     var lat = pos.coords.latitude;
                     var lon = pos.coords.longitude;
-                    map.setView([lat, lon], 15);
-                    marker.setLatLng([lat, lon]);
+                    map.setView([lat, lon], 16);
+                    marker.setLatLng([lat, lon]).bindPopup("<b>📍 Current Live GPS</b>").openPopup();
                     updateLocation(lat, lon, "Current Live GPS");
-                });
-            } else {
-                alert("Geolocation not supported by browser.");
-            }
+                },
+                function(err) {
+                    if (err.code === 1) {
+                        locText.innerHTML = "❌ Location permission denied. Enable GPS/Location in browser settings, or search/tap the map.";
+                    } else if (err.code === 2) {
+                        locText.innerHTML = "❌ GPS signal unavailable. Please search your area or tap the map.";
+                    } else if (err.code === 3) {
+                        locText.innerHTML = "⏱️ GPS timed out. Please try again, search your area, or tap the map.";
+                    } else {
+                        locText.innerHTML = "❌ Could not get GPS location. Please search or tap the map.";
+                    }
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
         }
 
         function previewImage(event) {
