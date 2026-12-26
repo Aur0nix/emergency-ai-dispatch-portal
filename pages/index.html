@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Emergency Response & SOS Portal</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #1e293b; }
+
+        .navbar { background: #0f172a; color: white; padding: 14px 32px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; flex-wrap: wrap; gap: 10px; }
+        .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; flex-wrap: wrap; }
+        .status-pill { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3); padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .admin-btn { background: #1e293b; color: #38bdf8; text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; border: 1px solid #334155; cursor: pointer; }
+        .admin-btn:hover { background: #334155; color: white; }
+
+        .hero { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; padding: 26px 32px 46px; text-align: center; }
+        .hero h1 { font-size: 26px; margin-bottom: 6px; }
+        .hero p { color: #94a3b8; font-size: 14px; max-width: 680px; margin: 0 auto; }
+
+        .main-wrapper { max-width: 1140px; margin: -26px auto 30px; padding: 0 20px; }
+
+        .dispatch-card { display: none; background: #ecfdf5; border: 1px solid #10b981; border-left: 6px solid #059669; padding: 20px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+        .dispatch-card h3 { color: #065f46; margin-bottom: 10px; font-size: 18px; }
+        .dispatch-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; font-size: 13.5px; }
+        .badge { background: white; padding: 6px 12px; border-radius: 6px; border: 1px solid #a7f3d0; font-weight: 600; color: #064e3b; }
+        .badge-backup { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+        .first-aid { background: #fffbeb; border: 1px solid #fcd34d; padding: 12px 15px; border-radius: 6px; color: #92400e; font-size: 13.5px; line-height: 1.5; }
+
+        .form-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; background: white; padding: 28px; border-radius: 12px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08); }
+        @media (max-width: 860px) { .form-grid { grid-template-columns: 1fr; } }
+
+        .section-title { font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+
+        .preset-label { font-size: 11.5px; font-weight: 700; color: #64748b; margin-bottom: 6px; display: block; text-transform: uppercase; }
+        .presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-bottom: 14px; }
+        .preset-btn { background: #f8fafc; border: 1px solid #cbd5e1; color: #334155; padding: 8px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
+        .preset-btn:hover { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+
+        label { display: block; font-size: 13.5px; font-weight: 600; color: #334155; margin-bottom: 6px; margin-top: 12px; }
+        textarea, select, input[type="text"] { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; font-family: inherit; }
+        textarea:focus, select:focus, input[type="text"]:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
+
+        .mic-btn { width: 100%; margin-top: 8px; background: #6d28d9; color: white; border: none; padding: 10px; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+        .mic-btn:hover { background: #5b21b6; }
+
+        .upload-box { border: 2px dashed #cbd5e1; background: #f8fafc; padding: 12px; border-radius: 8px; text-align: center; margin-top: 6px; }
+        #preview { max-width: 100%; max-height: 120px; margin-top: 10px; border-radius: 6px; display: none; }
+
+        .search-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .search-row button { background: #0f172a; color: white; border: none; padding: 0 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+        .gps-btn { width: 100%; background: #0284c7; color: white; border: none; padding: 9px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 10px; }
+        #citizen-map { height: 280px; width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; }
+        .loc-status { font-size: 12.5px; color: #0284c7; font-weight: 600; margin-top: 6px; }
+
+        .sos-submit { width: 100%; margin-top: 18px; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white; border: none; padding: 14px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35); }
+        .sos-submit:hover { transform: translateY(-1px); }
+
+        .helpline-bar { max-width: 1140px; margin: 0 auto 30px; padding: 0 20px; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+        .helpline-chip { background: white; border: 1px solid #e2e8f0; padding: 7px 14px; border-radius: 20px; font-size: 12px; color: #475569; font-weight: 600; }
+
+        .log-panel { display: none; background: white; padding: 22px; border-radius: 12px; margin-top: 20px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08); }
+        .log-panel h3 { font-size: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+        .log-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .log-table th, .log-table td { text-align: left; padding: 10px; border-bottom: 1px solid #e2e8f0; }
+        .log-table th { color: #64748b; font-weight: 700; text-transform: uppercase; font-size: 11px; }
+    </style>
+</head>
+<body>
+
+    <div class="navbar">
+        <div class="brand">
+            <span>🚨 AI Emergency Response Portal</span>
+            <span class="status-pill">● 10-Dept Dual-AI Engine (GitHub Pages Demo)</span>
+        </div>
+        <button type="button" class="admin-btn" onclick="toggleLogPanel()">📋 Dispatch Log (<span id="log-count">0</span>)</button>
+    </div>
+
+    <div class="hero">
+        <h1>Smart Multi-Department Emergency Dispatch</h1>
+        <p>Type, speak, or tap a preset below. Client-side AI triage automatically detects the emergency department, evaluates severity, and dispatches the nearest rescue units.</p>
+    </div>
+
+    <div class="main-wrapper">
+        <div id="dispatch-card" class="dispatch-card">
+            <h3>✅ Emergency Response Dispatched Immediately!</h3>
+            <div class="dispatch-stats" id="dispatch-stats"></div>
+            <div class="first-aid" id="first-aid-box"></div>
+        </div>
+
+        <form id="sos-form" class="form-grid" onsubmit="handleDispatch(event)">
+            <div>
+                <div class="section-title">1. Incident Details & AI Triage</div>
+
+                <span class="preset-label">⚡ Quick One-Tap Presets (Auto-Selects Dept)</span>
+                <div class="presets">
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Major highway accident with unconscious victim bleeding heavily')">🚑 Highway Accident</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Massive building fire with thick smoke and people trapped')">🔥 Building Fire</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Flash flood waterlogging car submerged people trapped')">🌊 Flash Flood Rescue</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'High voltage live wire fallen on road sparking danger')">⚡ Live Wire / Power</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Toxic chemical gas leak people fainting explosion risk')">☣️ Gas / Hazmat Leak</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Uprooted tree fallen blocking main road storm debris')">🌳 Tree Fall / Disaster</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Building collapsed people trapped under debris critical')">🏗️ Building Collapse</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Injured stray animal hit on road and snake spotted nearby')">🐾 Wildlife / Animal</button>
+                </div>
+
+                <label for="desc_box">Emergency Description</label>
+                <textarea id="desc_box" name="description" rows="3" placeholder="Describe what happened—the AI can auto-detect the right department..." required></textarea>
+                <button type="button" class="mic-btn" id="mic_status" onclick="startVoiceRecognition()">🎙️ Speak Emergency (Voice-to-Text AI)</button>
+
+                <label for="dept_select">Rescue Department (Or Let AI Auto-Detect)</label>
+                <select id="dept_select" name="type">
+                    <option value="Auto">🤖 Auto-Detect Best Department by AI</option>
+                    <option value="Medical">🚑 Medical Emergency (Ambulance)</option>
+                    <option value="Fire">🚒 Fire & Rescue Brigade</option>
+                    <option value="Police">🚓 Police & Rapid Patrol</option>
+                    <option value="Utility">⚡ Electrical & Power Utility Squad</option>
+                    <option value="Flood">🌊 Flood & Water Rescue Unit</option>
+                    <option value="Hazmat">☣️ Hazmat & Gas Leak Unit</option>
+                    <option value="Disaster">🌳 Disaster & Tree-Fall Clearing Squad</option>
+                    <option value="Structural">🏗️ Structural / Building Collapse Unit</option>
+                    <option value="Traffic">🚗 Highway Breakdown & Towing Squad</option>
+                    <option value="Wildlife">🐾 Animal & Wildlife Rescue Unit</option>
+                </select>
+
+                <label>Upload Scene Photo (Optional)</label>
+                <div class="upload-box">
+                    <input type="file" name="photo" accept="image/*" onchange="previewImage(event)" style="font-size: 13px;">
+                    <center><img id="preview" alt="Scene Preview"></center>
+                </div>
+            </div>
+
+            <div>
+                <div class="section-title">2. Pin Exact Incident Location</div>
+
+                <div class="search-row">
+                    <input type="text" id="place_search" placeholder="🔍 Search landmark, street, or area..." onkeypress="if(event.key==='Enter'){event.preventDefault(); searchPlace();}">
+                    <button type="button" onclick="searchPlace()">Search</button>
+                </div>
+
+                <button type="button" class="gps-btn" onclick="getLocation()">📍 Auto-Detect My Current GPS Location</button>
+
+                <div id="citizen-map"></div>
+                <div class="loc-status" id="loc-text">📌 Search a place above, tap the map, or drag the pin.</div>
+
+                <input type="hidden" id="lat" name="lat" value="12.9716">
+                <input type="hidden" id="lon" name="lon" value="77.5946">
+
+                <button type="submit" class="sos-submit">🚨 DISPATCH NEAREST RESCUE UNIT</button>
+            </div>
+        </form>
+
+        <div id="log-panel" class="log-panel">
+            <h3>
+                <span>📋 Recent Browser Dispatch Log</span>
+                <button type="button" class="admin-btn" onclick="clearLogs()">Clear Log</button>
+            </h3>
+            <div style="overflow-x:auto;">
+                <table class="log-table">
+                    <thead>
+                        <tr><th>Time</th><th>Department</th><th>Severity</th><th>Dispatched Unit</th><th>Distance / ETA</th><th>Description</th></tr>
+                    </thead>
+                    <tbody id="log-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="helpline-bar">
+        <span class="helpline-chip">🇮🇳 Emergency: 112</span>
+        <span class="helpline-chip">🚑 Ambulance: 108</span>
+        <span class="helpline-chip">🚒 Fire: 101</span>
+        <span class="helpline-chip">🚓 Police: 100</span>
+        <span class="helpline-chip">⚡ Power: 1912</span>
+        <span class="helpline-chip">🌊 Disaster: 1070</span>
+    </div>
+
+    <script>
+        var defaultLat = 12.9716;
+        var defaultLon = 77.5946;
+
+        var map = L.map('citizen-map').setView([defaultLat, defaultLon], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+
+        var marker = L.marker([defaultLat, defaultLon], {draggable: true}).addTo(map)
+            .bindPopup("<b>Emergency Spot</b><br>Drag me or search a place!").openPopup();
+
+        const DEPT_KEYWORDS = {
+            Medical: ["accident", "unconscious", "bleeding", "heart", "chest", "ambulance", "injury", "fever", "fracture", "pain"],
+            Fire: ["fire", "flames", "smoke", "burning", "explosion", "spark"],
+            Police: ["robbery", "assault", "theft", "weapon", "threat", "crime", "patrol", "police"],
+            Utility: ["electric", "wire", "transformer", "power", "pole", "sparking", "electrocution", "voltage"],
+            Flood: ["flood", "waterlogging", "submerged", "drowning", "lake", "drain", "water"],
+            Hazmat: ["gas", "lpg", "cylinder", "chemical", "spill", "toxic", "fumes", "acid", "leak"],
+            Disaster: ["tree", "uprooted", "landslide", "storm", "debris", "blocking"],
+            Structural: ["collapse", "collapsed", "cracked", "wall", "roof", "caved", "trapped"],
+            Traffic: ["highway", "pileup", "overturned", "truck", "breakdown", "towing", "traffic"],
+            Wildlife: ["animal", "dog", "cow", "snake", "wildlife", "bird", "stray"]
+        };
+
+        const SAFETY_TIPS = {
+            Medical: "1. Do NOT move the patient if a neck/spinal injury is suspected. 2. Apply firm pressure to bleeding wounds. 3. Check breathing—begin CPR immediately if unresponsive.",
+            Fire: "1. Evacuate immediately via stairs (NEVER use elevators). 2. Stay low under smoke and cover nose/mouth with a damp cloth. 3. Shut off gas/power only if safe.",
+            Police: "1. Move to a secure, locked location away from danger. 2. Keep your phone on silent if hiding. 3. Do not confront suspects; wait for patrol arrival.",
+            Utility: "1. Stay at least 10 meters (30 feet) away from downed power lines or sparking transformers. 2. Never touch wet surfaces near live wires. 3. Warn passersby away.",
+            Flood: "1. Move immediately to higher ground or upper floors. 2. Never walk or drive through fast-moving floodwater. 3. Avoid submerged electrical poles.",
+            Hazmat: "1. Move upwind (against the wind) away from gas/chemical fumes. 2. Do NOT light matches, switches, or phones near a gas leak. 3. Cover mouth/eyes and seek fresh air.",
+            Disaster: "1. Stay clear of unstable trees, loose rocks, and overhead cables. 2. Park vehicles safely away from blocked roads. 3. Watch for secondary landslides or falling branches.",
+            Structural: "1. Exit the building immediately if cracks widen or debris falls. 2. If trapped, cover your mouth with cloth and tap on pipes/walls so rescuers can hear you.",
+            Traffic: "1. Turn on hazard warning lights immediately. 2. Move passengers behind highway guardrails away from oncoming traffic. 3. Place warning triangles if safe.",
+            Wildlife: "1. Keep a safe distance and do not corner, touch, or provoke the animal. 2. Keep children and pets indoors. 3. Keep the animal in sight from afar for rescuers."
+        };
+
+        const UNITS = [
+            { name: "Central Rapid Ambulance #1", dept: "Medical", lat: 12.9760, lon: 77.5993 },
+            { name: "Metro Fire Brigade Alpha", dept: "Fire", lat: 12.9685, lon: 77.6012 },
+            { name: "City Patrol Unit #4", dept: "Police", lat: 12.9742, lon: 77.5880 },
+            { name: "BESCOM Emergency Squad", dept: "Utility", lat: 12.9650, lon: 77.5920 },
+            { name: "NDRF Water Rescue Boat #2", dept: "Flood", lat: 12.9810, lon: 77.6050 },
+            { name: "Hazmat Containment Team", dept: "Hazmat", lat: 12.9620, lon: 77.5840 },
+            { name: "Disaster Clearing Crew", dept: "Disaster", lat: 12.9790, lon: 77.5820 },
+            { name: "Structural Rescue Squad", dept: "Structural", lat: 12.9690, lon: 77.5790 },
+            { name: "Highway Towing & Patrol", dept: "Traffic", lat: 12.9850, lon: 77.5960 },
+            { name: "Wildlife Rescue Van #1", dept: "Wildlife", lat: 12.9600, lon: 77.6020 }
+        ];
+
+        function haversine(lat1, lon1, lat2, lon2) {
+            const R = 6371.0;
+            const toRad = d => d * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function classifyIncident(text, selectedDept) {
+            const lower = text.toLowerCase();
+            let dept = selectedDept;
+            let aiDetected = false;
+
+            if (dept === "Auto") {
+                aiDetected = true;
+                let bestDept = "Medical";
+                let bestScore = 0;
+                for (const [d, words] of Object.entries(DEPT_KEYWORDS)) {
+                    const score = words.reduce((acc, w) => acc + (lower.includes(w) ? 1 : 0), 0);
+                    if (score > bestScore) { bestScore = score; bestDept = d; }
+                }
+                dept = bestDept;
+            }
+
+            const criticalWords = ["critical", "unconscious", "bleeding", "trapped", "explosion", "cardiac", "drowning", "electrocution", "fainting", "collapsed", "massive", "toxic"];
+            const lowWords = ["minor", "small", "scratch", "sprain", "no injuries"];
+            let severity = "High";
+            let confidence = 86;
+            if (criticalWords.some(w => lower.includes(w))) {
+                severity = "Critical";
+                confidence = 94;
+            } else if (lowWords.some(w => lower.includes(w))) {
+                severity = "Low";
+                confidence = 82;
+            }
+            return { dept, aiDetected, severity, confidence };
+        }
+
+        function handleDispatch(event) {
+            event.preventDefault();
+            const desc = document.getElementById("desc_box").value.trim();
+            const selectedDept = document.getElementById("dept_select").value;
+            const lat = parseFloat(document.getElementById("lat").value);
+            const lon = parseFloat(document.getElementById("lon").value);
+
+            const { dept, aiDetected, severity, confidence } = classifyIncident(desc, selectedDept);
+            const matching = UNITS.filter(u => u.dept === dept);
+            const unit = matching[0] || UNITS[0];
+            const dist = Math.max(0.4, haversine(lat, lon, unit.lat, unit.lon)).toFixed(2);
+            const eta = Math.max(2, Math.round((parseFloat(dist) / 35) * 60));
+            const backupUnit = severity === "Critical" ? "Rapid Backup Support Unit #7" : null;
+
+            const statsHtml = `
+                <span class="badge">Department: ${dept}${aiDetected ? " (AI Auto-Detected)" : ""}</span>
+                <span class="badge">AI Severity: ${severity} (${confidence}% Conf.)</span>
+                <span class="badge">Primary Unit: ${unit.name} (${dist} km • ETA ${eta} mins)</span>
+                <span class="badge">🤖 Engine: Client-Side Triage Engine</span>
+                ${backupUnit ? `<span class="badge badge-backup">🚨 Critical Multi-Unit Backup: ${backupUnit}</span>` : ""}
+            `;
+            const prefix = severity === "Critical" ? "🚨 CRITICAL PRIORITY: " : "";
+            document.getElementById("dispatch-stats").innerHTML = statsHtml;
+            document.getElementById("first-aid-box").innerHTML = `<strong>🩺 AI Pre-Arrival Safety Guidance:</strong> ${prefix}${SAFETY_TIPS[dept] || SAFETY_TIPS.Medical}`;
+            const card = document.getElementById("dispatch-card");
+            card.style.display = "block";
+            card.scrollIntoView({ behavior: "smooth" });
+
+            const logs = JSON.parse(localStorage.getItem("emergency_logs") || "[]");
+            logs.unshift({
+                time: new Date().toLocaleTimeString(),
+                dept,
+                severity,
+                unit: unit.name,
+                distEta: `${dist} km / ${eta} min`,
+                desc
+            });
+            localStorage.setItem("emergency_logs", JSON.stringify(logs.slice(0, 25)));
+            renderLogs();
+        }
+
+        function renderLogs() {
+            const logs = JSON.parse(localStorage.getItem("emergency_logs") || "[]");
+            document.getElementById("log-count").textContent = logs.length;
+            const tbody = document.getElementById("log-tbody");
+            tbody.innerHTML = logs.length
+                ? logs.map(l => `<tr><td>${l.time}</td><td>${l.dept}</td><td><strong>${l.severity}</strong></td><td>${l.unit}</td><td>${l.distEta}</td><td>${l.desc}</td></tr>`).join("")
+                : `<tr><td colspan="6" style="color:#64748b;text-align:center;">No incidents dispatched yet.</td></tr>`;
+        }
+
+        function toggleLogPanel() {
+            const panel = document.getElementById("log-panel");
+            panel.style.display = panel.style.display === "block" ? "none" : "block";
+            renderLogs();
+        }
+
+        function clearLogs() {
+            localStorage.removeItem("emergency_logs");
+            renderLogs();
+        }
+
+        function applyPreset(dept, text) {
+            document.getElementById("dept_select").value = dept;
+            document.getElementById("desc_box").value = text;
+        }
+
+        function updateLocation(lat, lon, labelText) {
+            document.getElementById("lat").value = lat.toFixed(5);
+            document.getElementById("lon").value = lon.toFixed(5);
+            document.getElementById("loc-text").innerHTML = labelText
+                ? "✅ Selected Place: " + labelText
+                : "✅ Location Locked (" + lat.toFixed(4) + ", " + lon.toFixed(4) + ")";
+        }
+
+        function searchPlace() {
+            var query = document.getElementById("place_search").value.trim();
+            if (!query) return;
+            document.getElementById("loc-text").innerHTML = "⏳ Searching map for '" + query + "'...";
+
+            fetch("https://nominatim.openstreetmap.org/search?format=json&q=" + encodeURIComponent(query))
+                .then(res => res.json())
+                .then(data => {
+                    if (data && data.length > 0) {
+                        var lat = parseFloat(data[0].lat);
+                        var lon = parseFloat(data[0].lon);
+                        var placeName = data[0].display_name.split(",").slice(0, 3).join(", ");
+                        map.setView([lat, lon], 16);
+                        marker.setLatLng([lat, lon]).bindPopup("<b>📍 " + placeName + "</b>").openPopup();
+                        updateLocation(lat, lon, placeName);
+                    } else {
+                        document.getElementById("loc-text").innerHTML = "❌ Place not found. Try adding your city name.";
+                    }
+                })
+                .catch(() => alert("Error connecting to map search service."));
+        }
+
+        map.on('click', function(e) {
+            marker.setLatLng(e.latlng);
+            updateLocation(e.latlng.lat, e.latlng.lng);
+        });
+
+        marker.on('dragend', function() {
+            var pos = marker.getLatLng();
+            updateLocation(pos.lat, pos.lng);
+        });
+
+        function getLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(pos) {
+                    var lat = pos.coords.latitude;
+                    var lon = pos.coords.longitude;
+                    map.setView([lat, lon], 15);
+                    marker.setLatLng([lat, lon]);
+                    updateLocation(lat, lon, "Current Live GPS");
+                });
+            } else {
+                alert("Geolocation not supported by browser.");
+            }
+        }
+
+        function previewImage(event) {
+            var reader = new FileReader();
+            reader.onload = function() {
+                var output = document.getElementById('preview');
+                output.src = reader.result;
+                output.style.display = 'block';
+            };
+            if (event.target.files[0]) {
+                reader.readAsDataURL(event.target.files[0]);
+            }
+        }
+
+        function startVoiceRecognition() {
+            var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                alert("Please use Google Chrome for Voice-to-Text support.");
+                return;
+            }
+            var recognition = new SpeechRecognition();
+            recognition.lang = 'en-IN';
+            var btn = document.getElementById("mic_status");
+            btn.innerHTML = "🔴 Listening... Speak your emergency now!";
+            btn.style.background = "#dc2626";
+
+            recognition.onresult = function(event) {
+                document.getElementById("desc_box").value = event.results[0][0].transcript;
+                btn.innerHTML = "✅ Voice Captured! (Click to speak again)";
+                btn.style.background = "#16a34a";
+            };
+
+            recognition.onerror = function() {
+                btn.innerHTML = "🎙️ Speak Emergency (Voice-to-Text AI)";
+                btn.style.background = "#6d28d9";
+            };
+
+            recognition.start();
+        }
+
+        renderLogs();
+    </script>
+</body>
+</html>
