@@ -52,7 +52,11 @@
         .search-row { display: flex; gap: 8px; margin-bottom: 8px; }
         .search-row button { background: #0f172a; color: white; border: none; padding: 0 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
         .gps-btn { width: 100%; background: #0284c7; color: white; border: none; padding: 9px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 10px; }
-        #citizen-map { height: 280px; width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; }
+        #citizen-map { height: 360px; width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; }
+        #citizen-map.expanded { height: 520px; }
+        .map-toolbar { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; gap: 8px; }
+        .expand-btn { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .expand-btn:hover { background: #e2e8f0; }
         .loc-status { font-size: 12.5px; color: #0284c7; font-weight: 600; margin-top: 6px; }
 
         .sos-submit { width: 100%; margin-top: 18px; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white; border: none; padding: 14px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35); }
@@ -154,7 +158,10 @@
                 <button type="button" class="gps-btn" onclick="getLocation()">📍 Auto-Detect My Current GPS Location</button>
 
                 <div id="citizen-map"></div>
-                <div class="loc-status" id="loc-text">📌 Search a place above, tap the map, or drag the pin.</div>
+                <div class="map-toolbar">
+                    <div class="loc-status" id="loc-text" style="margin-top:0;">📌 Search a place above, tap the map, or drag the pin.</div>
+                    <button type="button" class="expand-btn" id="expand-map-btn" onclick="toggleMapSize()">⛶ Expand Map</button>
+                </div>
 
                 <input type="hidden" id="lat" name="lat" value="12.9716">
                 <input type="hidden" id="lon" name="lon" value="77.5946">
@@ -177,10 +184,33 @@
         var defaultLat = 12.9716;
         var defaultLon = 77.5946;
 
-        var map = L.map('citizen-map').setView([defaultLat, defaultLon], 13);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '© OpenStreetMap'
+        var map = L.map('citizen-map', { zoomControl: true }).setView([defaultLat, defaultLon], 14);
+        var clearStreet = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap © CARTO',
+            maxZoom: 20
         }).addTo(map);
+        var osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap',
+            maxZoom: 19
+        });
+        var satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '© Esri',
+            maxZoom: 19
+        });
+        L.control.layers({
+            "🗺️ Clear Street": clearStreet,
+            "📍 Standard Map": osmLayer,
+            "🛰️ Satellite": satelliteLayer
+        }, null, { position: 'topright' }).addTo(map);
+        L.control.scale({ imperial: false }).addTo(map);
+
+        function toggleMapSize() {
+            const el = document.getElementById("citizen-map");
+            const btn = document.getElementById("expand-map-btn");
+            el.classList.toggle("expanded");
+            btn.textContent = el.classList.contains("expanded") ? "🗕 Compact Map" : "⛶ Expand Map";
+            setTimeout(() => map.invalidateSize(), 150);
+        }
 
         var marker = L.marker([defaultLat, defaultLon], {draggable: true}).addTo(map)
             .bindPopup("<b>Emergency Spot</b><br>Drag me or search a place!").openPopup();
