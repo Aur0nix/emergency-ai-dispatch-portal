@@ -1,3 +1,4 @@
 flask
 scikit-learn
 google-genai>=3.8.0
+gunicorn
