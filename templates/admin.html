@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Command Center</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f1f5f9; margin: 0; padding: 0; color: #1e293b; }
+        .navbar { background: #0f172a; color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .navbar a { color: #f87171; text-decoration: none; font-weight: bold; margin-left: 12px; }
+        .btn-top { background: #1e293b; border: 1px solid #475569; color: white; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 13px; margin-left: 8px; }
+        .btn-top:hover { background: #334155; }
+        .container { padding: 20px 30px; }
+
+        .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 20px; }
+        @media (max-width: 900px) { .stats-bar { grid-template-columns: repeat(2, 1fr); } }
+        .stat-box { background: white; padding: 15px 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); border-left: 5px solid #3b82f6; }
+        .stat-box h4 { margin: 0; color: #64748b; font-size: 12px; text-transform: uppercase; }
+        .stat-box p { margin: 6px 0 0 0; font-size: 22px; font-weight: bold; color: #0f172a; }
+
+        .analytics-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; margin-bottom: 20px; }
+        @media (max-width: 950px) { .analytics-grid { grid-template-columns: 1fr; } }
+        .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12.5px; }
+        .bar-label { width: 95px; font-weight: 600; color: #334155; }
+        .bar-track { flex: 1; background: #e2e8f0; height: 12px; border-radius: 6px; overflow: hidden; }
+        .bar-fill { height: 100%; background: #2563eb; border-radius: 6px; }
+        .bar-val { width: 28px; text-align: right; font-weight: bold; }
+
+        .map-card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        .map-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px; }
+        .search-bar { display: flex; gap: 6px; width: 380px; }
+        .search-bar input { flex: 1; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; }
+        .search-bar button { background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: bold; cursor: pointer; }
+        #map { height: 370px; width: 100%; border-radius: 6px; border: 1px solid #cbd5e1; }
+        .legend { font-size: 13px; margin-top: 8px; color: #475569; }
+
+        .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+        .filter-btn { background: #e2e8f0; border: none; padding: 6px 12px; border-radius: 16px; font-size: 12px; font-weight: 600; cursor: pointer; color: #334155; }
+        .filter-btn.active, .filter-btn:hover { background: #0f172a; color: white; }
+
+        .grid { display: grid; grid-template-columns: 2.1fr 1fr; gap: 20px; }
+        @media (max-width: 1050px) { .grid { grid-template-columns: 1fr; } }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { border-bottom: 1px solid #e2e8f0; padding: 10px 8px; text-align: left; vertical-align: middle; }
+        th { background: #1e293b; color: white; }
+        .Critical { color: #dc2626; font-weight: bold; }
+        .High { color: #d97706; font-weight: bold; }
+        .Low { color: #16a34a; font-weight: bold; }
+
+        .status-tag { padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; display: inline-block; }
+        .st-Dispatched { background: #dbeafe; color: #1d4ed8; }
+        .st-En { background: #fef3c7; color: #b45309; }
+        .st-On { background: #fce7f3; color: #be185d; }
+        .st-Resolved { background: #dcfce7; color: #15803d; }
+
+        .btn-step { background: #0284c7; color: white; padding: 5px 9px; text-decoration: none; border-radius: 4px; font-size: 11.5px; display: inline-block; margin-bottom: 4px; }
+        .btn-resolve { background: #16a34a; color: white; padding: 5px 9px; text-decoration: none; border-radius: 4px; font-size: 11.5px; display: inline-block; }
+        .btn-free { background: #10b981; color: white; padding: 4px 8px; text-decoration: none; border-radius: 4px; font-size: 11.5px; }
+        .thumb { width: 48px; height: 38px; object-fit: cover; border-radius: 4px; border: 1px solid #cbd5e1; }
+        .form-row input, .form-row select, .form-row button { width: 100%; padding: 9px; margin-top: 6px; border: 1px solid #cbd5e1; border-radius: 5px; box-sizing: border-box; }
+        .form-row button { background: #0f172a; color: white; font-weight: bold; border: none; cursor: pointer; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <h2>🛡️ Multi-Dept AI Command Center</h2>
+        <div>
+            <button class="btn-top" onclick="playSiren()" style="background:#dc2626; border:none;">🔊 Test Siren</button>
+            <a href="/export_csv" class="btn-top" style="color:#4ade80;">📥 Export Full CSV</a>
+            <a href="/" class="btn-top" style="color:#38bdf8;">+ Citizen SOS</a>
+            <a href="/logout">Logout</a>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- SUMMARY METRICS -->
+        <div class="stats-bar">
+            <div class="stat-box" style="border-left-color: #ef4444;">
+                <h4>Active Emergencies</h4>
+                <p>{{ incidents|length }}</p>
+            </div>
+            <div class="stat-box" style="border-left-color: #16a34a;">
+                <h4>Resolved History</h4>
+                <p>{{ resolved_incidents|length }}</p>
+            </div>
+            <div class="stat-box" style="border-left-color: #2563eb;">
+                <h4>Total Fleet (10 Depts)</h4>
+                <p>{{ resources|length }}</p>
+            </div>
+            <div class="stat-box" style="border-left-color: #f59e0b;">
+                <h4>Dual-AI Engine</h4>
+                <p style="font-size: 16px; color: #16a34a;">Severity + Auto-Dept</p>
+            </div>
+        </div>
+
+        <!-- LIVE ANALYTICS CHARTS -->
+        <div class="analytics-grid">
+            <div class="card" style="margin-bottom:0;">
+                <h3 style="margin-top:0;">📊 Emergencies by Department</h3>
+                {% set max_d = (dept_counts.values()|max) if (dept_counts.values()|max) > 0 else 1 %}
+                {% for dept, count in dept_counts.items() %}
+                <div class="bar-row">
+                    <span class="bar-label">{{ dept }}</span>
+                    <div class="bar-track">
+                        <div class="bar-fill" style="width: {{ (count / max_d * 100)|int }}%;"></div>
+                    </div>
+                    <span class="bar-val">{{ count }}</span>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+                <h3 style="margin-top:0;">🎯 AI Severity Distribution</h3>
+                {% set max_s = (sev_counts.values()|max) if (sev_counts.values()|max) > 0 else 1 %}
+                {% for sev, count in sev_counts.items() %}
+                {% set bar_col = '#dc2626' if sev == 'Critical' else ('#d97706' if sev == 'High' else '#16a34a') %}
+                <div class="bar-row">
+                    <span class="bar-label">{{ sev }}</span>
+                    <div class="bar-track">
+                        <div class="bar-fill" style="width: {{ (count / max_s * 100)|int }}%; background: {{ bar_col }};"></div>
+                    </div>
+                    <span class="bar-val">{{ count }}</span>
+                </div>
+                {% endfor %}
+                <p style="font-size:12.5px; color:#64748b; margin-top:16px;">
+                    💡 <b>Multi-Unit Rule:</b> Any <b>Critical</b> incident automatically dispatches both a primary unit and a secondary support unit.
+                </p>
+            </div>
+        </div>
+
+        <!-- LIVE MAP -->
+        <div class="map-card">
+            <div class="map-header">
+                <h3 style="margin:0;">🗺️ Live GPS Dispatch & Multi-Unit Route Map</h3>
+                <div class="search-bar">
+                    <input type="text" id="admin_search" placeholder="🔍 Search any place or station..." onkeypress="if(event.key==='Enter'){searchAdminMap();}">
+                    <button type="button" onclick="searchAdminMap()">Search</button>
+                </div>
+            </div>
+            <div id="map"></div>
+            <div class="legend">
+                🔴 <b>Red:</b> Active Incident &nbsp;|&nbsp;
+                🟢 <b>Green:</b> Available Unit &nbsp;|&nbsp;
+                🟠 <b>Orange:</b> Dispatched Unit &nbsp;|&nbsp;
+                🔵 <b>Blue Dashed:</b> Primary Route &nbsp;|&nbsp;
+                🟣 <b>Purple Dashed:</b> Critical Backup Route
+            </div>
+        </div>
+
+        <div class="grid">
+            <div>
+                <!-- ACTIVE INCIDENT QUEUE WITH FILTER PILLS -->
+                <div class="card">
+                    <h3 style="margin-top:0;">🚨 Live Incident Queue (AI Priority Sorted)</h3>
+                    <div class="filter-bar">
+                        <button class="filter-btn active" onclick="filterQueue('ALL', this)">All Active ({{ incidents|length }})</button>
+                        <button class="filter-btn" onclick="filterQueue('CRITICAL', this)">🔥 Critical Only</button>
+                        {% for d in departments %}
+                        <button class="filter-btn" onclick="filterQueue('{{ d }}', this)">{{ d }}</button>
+                        {% endfor %}
+                    </div>
+
+                    <table id="active_table">
+                        <tr><th>ID</th><th>Photo</th><th>Incident</th><th>AI Severity</th><th>Assigned Units</th><th>Lifecycle</th><th>Action</th></tr>
+                        {% for inc in incidents %}
+                        <tr data-dept="{{ inc[2] }}" data-sev="{{ inc[3] }}">
+                            <td>#{{ inc[0] }}</td>
+                            <td>
+                                {% if inc[8] %}
+                                <a href="/static/uploads/{{ inc[8] }}" target="_blank"><img src="/static/uploads/{{ inc[8] }}" class="thumb"></a>
+                                {% else %}<span style="color:#94a3b8; font-size:11px;">None</span>{% endif %}
+                            </td>
+                            <td>
+                                <b>[{{ inc[2] }}]</b> {{ inc[1] }}
+                                {% if inc|length > 14 and inc[14] %}
+                                <div style="margin-top:4px; font-size:11.5px; color:#0f766e; background:#f0fdfa; padding:4px 7px; border-radius:4px; border-left:3px solid #14b8a6;">
+                                    <b>{{ inc[13] or 'AI' }}:</b> {{ inc[14] }}
+                                </div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="{{ inc[3] }}">{{ inc[3] }}</span><br>
+                                <small style="color:#64748b;">{{ inc[10] or 90.0 }}% conf</small>
+                            </td>
+                            <td>
+                                <b>1°:</b> {{ inc[6] }} ({{ inc[7] }} km / {{ inc[9] or 5 }}m)
+                                {% if inc[12] %}
+                                <br><small style="color:#7c3aed;"><b>2° Backup:</b> {{ inc[12] }}</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% set st = inc[11] or 'Dispatched' %}
+                                <span class="status-tag st-{{ st.split(' ')[0] }}">{{ st }}</span>
+                            </td>
+                            <td>
+                                <a class="btn-step" href="/advance_status/{{ inc[0] }}">Next Stage →</a><br>
+                                <a class="btn-resolve" href="/resolve/{{ inc[0] }}">✓ Resolve</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </table>
+                </div>
+
+                <!-- RESOLVED HISTORY LOG -->
+                <div class="card">
+                    <h3 style="margin-top:0;">✅ Resolved Incident History ({{ resolved_incidents|length }})</h3>
+                    <table>
+                        <tr><th>ID</th><th>Department</th><th>Description</th><th>AI Severity</th><th>Units Used</th><th>Status</th></tr>
+                        {% for r_inc in resolved_incidents %}
+                        <tr>
+                            <td>#{{ r_inc[0] }}</td>
+                            <td><b>{{ r_inc[2] }}</b></td>
+                            <td>{{ r_inc[1] }}</td>
+                            <td class="{{ r_inc[3] }}">{{ r_inc[3] }}</td>
+                            <td>{{ r_inc[6] }}{% if r_inc[12] %} + {{ r_inc[12] }}{% endif %}</td>
+                            <td><span class="status-tag st-Resolved">Resolved</span></td>
+                        </tr>
+                        {% endfor %}
+                    </table>
+                </div>
+            </div>
+
+            <div>
+                <!-- FLEET STATUS -->
+                <div class="card">
+                    <h3 style="margin-top:0;">🚑 10-Department Fleet Status</h3>
+                    <table>
+                        <tr><th>Unit Name</th><th>Dept</th><th>Status</th><th>Action</th></tr>
+                        {% for res in resources %}
+                        <tr>
+                            <td>{{ res[1] }}</td><td>{{ res[2] }}</td><td><b>{{ res[5] }}</b></td>
+                            <td>
+                                {% if res[5] == 'Busy' %}
+                                <a class="btn-free" href="/release/{{ res[0] }}">Free</a>
+                                {% else %}Ready{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </table>
+                </div>
+
+                <!-- ADD NEW RESCUE UNIT -->
+                <div class="card form-row">
+                    <h3 style="margin-top:0;">➕ Add Rescue Unit to Any Dept</h3>
+                    <form method="POST" action="/add_unit">
+                        <input type="text" name="name" placeholder="Unit Name (e.g., Flood-Boat-502)" required>
+                        <select name="type">
+                            {% for d in departments %}
+                            <option value="{{ d }}">{{ d }} Unit</option>
+                            {% endfor %}
+                        </select>
+                        <select id="station_block" onchange="setStationCoords()" required>
+                            <option value="12.9716,77.5946">📍 Central Block (MG Road / Cubbon Park)</option>
+                            <option value="12.9784,77.6408">📍 East Block (Indiranagar Station)</option>
+                            <option value="12.9352,77.6245">📍 South-East Block (Koramangala Hub)</option>
+                            <option value="12.9279,77.5831">📍 South Block (Jayanagar Station)</option>
+                            <option value="12.9141,77.6101">📍 BTM Layout / Silk Board Hub</option>
+                            <option value="13.0068,77.5813">📍 North Block (Malleshwaram / Hebbal)</option>
+                            <option value="12.9698,77.7500">📍 Whitefield Tech Corridor</option>
+                        </select>
+                        <small id="admin_loc_tip" style="color:#0284c7; display:block; margin-top:6px;">
+                            💡 Tip: Pick a block above, search a place, or click the map!
+                        </small>
+                        <input type="hidden" id="unit_lat" name="lat" value="12.9716">
+                        <input type="hidden" id="unit_lon" name="lon" value="77.5946">
+                        <button type="submit">Add Vehicle to Fleet</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var map = L.map('map').setView([12.9600, 77.6000], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        var resources = [
+            {% for res in resources %}
+            { name: {{ res[1]|tojson }}, type: {{ res[2]|tojson }}, lat: {{ res[3] }}, lon: {{ res[4] }}, status: {{ res[5]|tojson }} },
+            {% endfor %}
+        ];
+
+        var resourceCoords = {};
+        resources.forEach(function(r) {
+            resourceCoords[r.name] = [r.lat, r.lon];
+            var pinColor = (r.status === "Available") ? "#16a34a" : "#f59e0b";
+            L.circleMarker([r.lat, r.lon], {
+                radius: 8, fillColor: pinColor, color: "#ffffff", weight: 2, fillOpacity: 0.9
+            }).addTo(map).bindPopup("<b>" + r.name + "</b><br>Dept: " + r.type + "<br>Status: <b>" + r.status + "</b>");
+        });
+
+        var incidents = [
+            {% for inc in incidents %}
+            { id: {{ inc[0] }}, desc: {{ inc[1]|tojson }}, type: {{ inc[2]|tojson }}, sev: {{ inc[3]|tojson }}, lat: {{ inc[4] }}, lon: {{ inc[5] }}, unit: {{ inc[6]|tojson }}, backup: {{ (inc[12] or '')|tojson }}, img: {{ inc[8]|tojson }} },
+            {% endfor %}
+        ];
+
+        incidents.forEach(function(inc) {
+            var imgHtml = inc.img ? "<br><img src='/static/uploads/" + inc.img + "' style='width:140px; border-radius:4px; margin-top:6px;'>" : "";
+            var backupHtml = inc.backup ? "<br>Backup: <b>" + inc.backup + "</b>" : "";
+            L.circleMarker([inc.lat, inc.lon], {
+                radius: 10, fillColor: "#dc2626", color: "#7f1d1d", weight: 2, fillOpacity: 0.9
+            }).addTo(map).bindPopup("<b>🚨 #" + inc.id + " [" + inc.type + " - " + inc.sev + "]</b><br>" + inc.desc + "<br>Primary: <b>" + inc.unit + "</b>" + backupHtml + imgHtml);
+
+            if (resourceCoords[inc.unit]) {
+                L.polyline([resourceCoords[inc.unit], [inc.lat, inc.lon]], {
+                    color: '#2563eb', weight: 3, dashArray: '6, 8', opacity: 0.85
+                }).addTo(map);
+            }
+            if (inc.backup && resourceCoords[inc.backup]) {
+                L.polyline([resourceCoords[inc.backup], [inc.lat, inc.lon]], {
+                    color: '#703961', weight: 3, dashArray: '4, 6', opacity: 0.85
+                }).addTo(map);
+            }
+        });
+
+        function filterQueue(criteria, btn) {
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('#active_table tr[data-dept]').forEach(row => {
+                var dept = row.getAttribute('data-dept');
+                var sev = row.getAttribute('data-sev');
+                if (criteria === 'ALL') {
+                    row.style.display = '';
+                } else if (criteria === 'CRITICAL') {
+                    row.style.display = (sev === 'Critical') ? '' : 'none';
+                } else {
+                    row.style.display = (dept === criteria) ? '' : 'none';
+                }
+            });
+        }
+
+        function setStationCoords() {
+            var coords = document.getElementById("station_block").value.split(",");
+            document.getElementById("unit_lat").value = coords[0];
+            document.getElementById("unit_lon").value = coords[1];
+        }
+
+        function searchAdminMap() {
+            var query = document.getElementById("admin_search").value.trim();
+            if (!query) return;
+            fetch("https://nominatim.openstreetmap.org/search?format=json&q=" + encodeURIComponent(query))
+                .then(res => res.json())
+                .then(data => {
+                    if (data && data.length > 0) {
+                        var lat = parseFloat(data[0].lat);
+                        var lon = parseFloat(data[0].lon);
+                        var name = data[0].display_name.split(",").slice(0, 2).join(", ");
+                        map.setView([lat, lon], 15);
+                        document.getElementById("unit_lat").value = lat.toFixed(4);
+                        document.getElementById("unit_lon").value = lon.toFixed(4);
+                        document.getElementById("admin_loc_tip").innerHTML = "✅ New Unit Location Set to: <b>" + name + "</b>";
+                        L.popup().setLatLng([lat, lon]).setContent("<b>📍 " + name + "</b><br>Coordinates locked for adding a vehicle!").openOn(map);
+                    } else {
+                        alert("Place not found! Try adding the city name.");
+                    }
+                });
+        }
+
+        map.on('click', function(e) {
+            document.getElementById("unit_lat").value = e.latlng.lat.toFixed(4);
+            document.getElementById("unit_lon").value = e.latlng.lng.toFixed(4);
+            L.popup().setLatLng(e.latlng).setContent("<b>📍 New Unit Spot Selected!</b><br>Click 'Add Vehicle to Fleet'").openOn(map);
+        });
+
+        function playSiren() {
+            var ctx = new (window.AudioContext || window.webkitAudioContext)();
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(600, ctx.currentTime);
+            osc.frequency.linearRampToValueAtTime(1100, ctx.currentTime + 0.4);
+            osc.frequency.linearRampToValueAtTime(600, ctx.currentTime + 0.8);
+            osc.frequency.linearRampToValueAtTime(1100, ctx.currentTime + 1.2);
+            gain.gain.setValueAtTime(0.15, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.4);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 1.4);
+        }
+    </script>
+</body>
+</html>
