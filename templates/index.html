@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Emergency Response & SOS Portal</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #1e293b; }
+
+        .navbar { background: #0f172a; color: white; padding: 14px 32px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; }
+        .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; }
+        .status-pill { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3); padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .admin-btn { background: #1e293b; color: #38bdf8; text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; border: 1px solid #334155; }
+        .admin-btn:hover { background: #334155; color: white; }
+
+        .hero { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; padding: 26px 32px 46px; text-align: center; }
+        .hero h1 { font-size: 26px; margin-bottom: 6px; }
+        .hero p { color: #94a3b8; font-size: 14px; max-width: 680px; margin: 0 auto; }
+
+        .main-wrapper { max-width: 1140px; margin: -26px auto 30px; padding: 0 20px; }
+
+        .dispatch-card { background: #ecfdf5; border: 1px solid #10b981; border-left: 6px solid #059669; padding: 20px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+        .dispatch-card h3 { color: #065f46; margin-bottom: 10px; font-size: 18px; }
+        .dispatch-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; font-size: 13.5px; }
+        .badge { background: white; padding: 6px 12px; border-radius: 6px; border: 1px solid #a7f3d0; font-weight: 600; color: #064e3b; }
+        .badge-backup { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+        .first-aid { background: #fffbeb; border: 1px solid #fcd34d; padding: 12px 15px; border-radius: 6px; color: #92400e; font-size: 13.5px; line-height: 1.5; }
+
+        .form-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; background: white; padding: 28px; border-radius: 12px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08); }
+        @media (max-width: 860px) { .form-grid { grid-template-columns: 1fr; } }
+
+        .section-title { font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+
+        .preset-label { font-size: 11.5px; font-weight: 700; color: #64748b; margin-bottom: 6px; display: block; text-transform: uppercase; }
+        .presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-bottom: 14px; }
+        .preset-btn { background: #f8fafc; border: 1px solid #cbd5e1; color: #334155; padding: 8px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
+        .preset-btn:hover { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+
+        label { display: block; font-size: 13.5px; font-weight: 600; color: #334155; margin-bottom: 6px; margin-top: 12px; }
+        textarea, select, input[type="text"] { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; font-family: inherit; }
+        textarea:focus, select:focus, input[type="text"]:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
+
+        .mic-btn { width: 100%; margin-top: 8px; background: #6d28d9; color: white; border: none; padding: 10px; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+        .mic-btn:hover { background: #5b21b6; }
+
+        .upload-box { border: 2px dashed #cbd5e1; background: #f8fafc; padding: 12px; border-radius: 8px; text-align: center; margin-top: 6px; }
+        #preview { max-width: 100%; max-height: 120px; margin-top: 10px; border-radius: 6px; display: none; }
+
+        .search-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .search-row button { background: #0f172a; color: white; border: none; padding: 0 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+        .gps-btn { width: 100%; background: #0284c7; color: white; border: none; padding: 9px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 10px; }
+        #citizen-map { height: 280px; width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; }
+        .loc-status { font-size: 12.5px; color: #0284c7; font-weight: 600; margin-top: 6px; }
+
+        .sos-submit { width: 100%; margin-top: 18px; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white; border: none; padding: 14px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35); }
+        .sos-submit:hover { transform: translateY(-1px); }
+
+        .helpline-bar { max-width: 1140px; margin: 0 auto 30px; padding: 0 20px; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+        .helpline-chip { background: white; border: 1px solid #e2e8f0; padding: 7px 14px; border-radius: 20px; font-size: 12px; color: #475569; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+    <div class="navbar">
+        <div class="brand">
+            <span>🚨 AI Emergency Response Portal</span>
+            <span class="status-pill">● 10-Dept Dual-AI Engine</span>
+        </div>
+        <a href="/admin" class="admin-btn">🔒 Admin Command Center</a>
+    </div>
+
+    <div class="hero">
+        <h1>Smart Multi-Department Emergency Dispatch</h1>
+        <p>Type, speak, or tap a preset below. Our Dual-AI automatically detects the emergency department, evaluates severity, and dispatches the nearest rescue units.</p>
+    </div>
+
+    <div class="main-wrapper">
+        {% if success %}
+        <div class="dispatch-card">
+            <h3>✅ Emergency Response Dispatched Immediately!</h3>
+            <div class="dispatch-stats">
+                <span class="badge">Department: {{ etype }}{% if ai_detected %} (AI Auto-Detected){% endif %}</span>
+                <span class="badge">AI Severity: {{ severity }} ({{ confidence }}% Conf.)</span>
+                <span class="badge">Primary Unit: {{ unit }} ({{ dist }} km • ETA {{ eta }} mins)</span>
+                <span class="badge">🤖 Engine: {{ ai_engine }}</span>
+                {% if backup_unit %}
+                <span class="badge badge-backup">🚨 Critical Multi-Unit Backup: {{ backup_unit }}</span>
+                {% endif %}
+            </div>
+            <div class="first-aid">
+                <strong>🩺 AI Pre-Arrival Safety Guidance:</strong> {{ first_aid }}
+                {% if ai_summary %}
+                <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #fcd34d; color: #78350f;">
+                    <strong>👁️ Scene Assessment:</strong> {{ ai_summary }}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <form method="POST" action="/report" enctype="multipart/form-data" class="form-grid">
+            <div>
+                <div class="section-title">1. Incident Details & AI Triage</div>
+
+                <span class="preset-label">⚡ Quick One-Tap Presets (Auto-Selects Dept)</span>
+                <div class="presets">
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Major highway accident with unconscious victim bleeding heavily')">🚑 Highway Accident</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Massive building fire with thick smoke and people trapped')">🔥 Building Fire</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Flash flood waterlogging car submerged people trapped')">🌊 Flash Flood Rescue</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'High voltage live wire fallen on road sparking danger')">⚡ Live Wire / Power</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Toxic chemical gas leak people fainting explosion risk')">☣️ Gas / Hazmat Leak</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Uprooted tree fallen blocking main road storm debris')">🌳 Tree Fall / Disaster</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Building collapsed people trapped under debris critical')">🏗️ Building Collapse</button>
+                    <button type="button" class="preset-btn" onclick="applyPreset('Auto', 'Injured stray animal hit on road and snake spotted nearby')">🐾 Wildlife / Animal</button>
+                </div>
+
+                <label for="desc_box">Emergency Description</label>
+                <textarea id="desc_box" name="description" rows="3" placeholder="Describe what happened—the AI can auto-detect the right department..." required></textarea>
+                <button type="button" class="mic-btn" id="mic_status" onclick="startVoiceRecognition()">🎙️ Speak Emergency (Voice-to-Text AI)</button>
+
+                <label for="dept_select">Rescue Department (Or Let AI Auto-Detect)</label>
+                <select id="dept_select" name="type">
+                    <option value="Auto">🤖 Auto-Detect Best Department by AI</option>
+                    <option value="Medical">🚑 Medical Emergency (Ambulance)</option>
+                    <option value="Fire">🚒 Fire & Rescue Brigade</option>
+                    <option value="Police">🚓 Police & Rapid Patrol</option>
+                    <option value="Utility">⚡ Electrical & Power Utility Squad</option>
+                    <option value="Flood">🌊 Flood & Water Rescue Unit</option>
+                    <option value="Hazmat">☣️ Hazmat & Gas Leak Unit</option>
+                    <option value="Disaster">🌳 Disaster & Tree-Fall Clearing Squad</option>
+                    <option value="Structural">🏗️ Structural / Building Collapse Unit</option>
+                    <option value="Traffic">🚗 Highway Breakdown & Towing Squad</option>
+                    <option value="Wildlife">🐾 Animal & Wildlife Rescue Unit</option>
+                </select>
+
+                <label>Upload Scene Photo (Optional)</label>
+                <div class="upload-box">
+                    <input type="file" name="photo" accept="image/*" onchange="previewImage(event)" style="font-size: 13px;">
+                    <center><img id="preview" alt="Scene Preview"></center>
+                </div>
+            </div>
+
+            <div>
+                <div class="section-title">2. Pin Exact Incident Location</div>
+
+                <div class="search-row">
+                    <input type="text" id="place_search" placeholder="🔍 Search landmark, street, or area..." onkeypress="if(event.key==='Enter'){event.preventDefault(); searchPlace();}">
+                    <button type="button" onclick="searchPlace()">Search</button>
+                </div>
+
+                <button type="button" class="gps-btn" onclick="getLocation()">📍 Auto-Detect My Current GPS Location</button>
+
+                <div id="citizen-map"></div>
+                <div class="loc-status" id="loc-text">📌 Search a place above, tap the map, or drag the pin.</div>
+
+                <input type="hidden" id="lat" name="lat" value="12.9716">
+                <input type="hidden" id="lon" name="lon" value="77.5946">
+
+                <button type="submit" class="sos-submit">🚨 DISPATCH NEAREST RESCUE UNIT</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="helpline-bar">
+        <span class="helpline-chip">🇮🇳 Emergency: 112</span>
+        <span class="helpline-chip">🚑 Ambulance: 108</span>
+        <span class="helpline-chip">🚒 Fire: 101</span>
+        <span class="helpline-chip">🚓 Police: 100</span>
+        <span class="helpline-chip">⚡ Power: 1912</span>
+        <span class="helpline-chip">🌊 Disaster: 1070</span>
+    </div>
+
+    <script>
+        var defaultLat = 12.9716;
+        var defaultLon = 77.5946;
+
+        var map = L.map('citizen-map').setView([defaultLat, defaultLon], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap'
+        }).addTo(map);
+
+        var marker = L.marker([defaultLat, defaultLon], {draggable: true}).addTo(map)
+            .bindPopup("<b>Emergency Spot</b><br>Drag me or search a place!").openPopup();
+
+        function applyPreset(dept, text) {
+            document.getElementById("dept_select").value = dept;
+            document.getElementById("desc_box").value = text;
+        }
+
+        function updateLocation(lat, lon, labelText) {
+            document.getElementById("lat").value = lat.toFixed(5);
+            document.getElementById("lon").value = lon.toFixed(5);
+            document.getElementById("loc-text").innerHTML = labelText
+                ? "✅ Selected Place: " + labelText
+                : "✅ Location Locked (" + lat.toFixed(4) + ", " + lon.toFixed(4) + ")";
+        }
+
+        function searchPlace() {
+            var query = document.getElementById("place_search").value.trim();
+            if (!query) return;
+            document.getElementById("loc-text").innerHTML = "⏳ Searching map for '" + query + "'...";
+
+            fetch("https://nominatim.openstreetmap.org/search?format=json&q=" + encodeURIComponent(query))
+                .then(res => res.json())
+                .then(data => {
+                    if (data && data.length > 0) {
+                        var lat = parseFloat(data[0].lat);
+                        var lon = parseFloat(data[0].lon);
+                        var placeName = data[0].display_name.split(",").slice(0, 3).join(", ");
+                        map.setView([lat, lon], 16);
+                        marker.setLatLng([lat, lon]).bindPopup("<b>📍 " + placeName + "</b>").openPopup();
+                        updateLocation(lat, lon, placeName);
+                    } else {
+                        document.getElementById("loc-text").innerHTML = "❌ Place not found. Try adding your city name.";
+                    }
+                })
+                .catch(() => alert("Error connecting to map search service."));
+        }
+
+        map.on('click', function(e) {
+            marker.setLatLng(e.latlng);
+            updateLocation(e.latlng.lat, e.latlng.lng);
+        });
+
+        marker.on('dragend', function() {
+            var pos = marker.getLatLng();
+            updateLocation(pos.lat, pos.lng);
+        });
+
+        function getLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(pos) {
+                    var lat = pos.coords.latitude;
+                    var lon = pos.coords.longitude;
+                    map.setView([lat, lon], 15);
+                    marker.setLatLng([lat, lon]);
+                    updateLocation(lat, lon, "Current Live GPS");
+                });
+            } else {
+                alert("Geolocation not supported by browser.");
+            }
+        }
+
+        function previewImage(event) {
+            var reader = new FileReader();
+            reader.onload = function() {
+                var output = document.getElementById('preview');
+                output.src = reader.result;
+                output.style.display = 'block';
+            };
+            if (event.target.files[0]) {
+                reader.readAsDataURL(event.target.files[0]);
+            }
+        }
+
+        function startVoiceRecognition() {
+            var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                alert("Please use Google Chrome for Voice-to-Text support.");
+                return;
+            }
+            var recognition = new SpeechRecognition();
+            recognition.lang = 'en-IN';
+            var btn = document.getElementById("mic_status");
+            btn.innerHTML = "🔴 Listening... Speak your emergency now!";
+            btn.style.background = "#dc2626";
+
+            recognition.onresult = function(event) {
+                document.getElementById("desc_box").value = event.results[0][0].transcript;
+                btn.innerHTML = "✅ Voice Captured! (Click to speak again)";
+                btn.style.background = "#16a34a";
+            };
+
+            recognition.onerror = function() {
+                btn.innerHTML = "🎙️ Speak Emergency (Voice-to-Text AI)";
+                btn.style.background = "#6d28d9";
+            };
+
+            recognition.start();
+        }
+    </script>
+</body>
+</html>
