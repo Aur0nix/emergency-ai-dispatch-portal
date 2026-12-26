@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Citizen Mobile Login - Emergency SOS</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: #1e293b; padding: 35px; border-radius: 12px; width: 370px; box-shadow: 0 8px 25px rgba(0,0,0,0.4); }
+        h2 { margin-top: 0; color: #f8fafc; }
+        p { color: #94a3b8; font-size: 14px; }
+        input, button { width: 100%; padding: 12px; margin: 10px 0; border-radius: 6px; border: none; box-sizing: border-box; font-size: 15px; }
+        input { background: #334155; color: white; border: 1px solid #475569; }
+        button { background: #ef4444; color: white; font-weight: bold; cursor: pointer; }
+        button:hover { background: #dc2626; }
+        .otp-btn { background: #16a34a; }
+        .otp-btn:hover { background: #15803d; }
+        .sms-box { background: #fef08a; color: #854d0e; padding: 12px; border-radius: 6px; font-size: 14px; margin: 12px 0; border-left: 5px solid #eab308; }
+        .error { background: #fee2e2; color: #b91c1c; padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 10px; }
+        .admin-link { display: block; text-align: center; margin-top: 18px; color: #38bdf8; text-decoration: none; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>🚨 Citizen SOS Verification</h2>
+        <p>Verify your mobile number to report an emergency and dispatch rescue units.</p>
+
+        {% if error %}
+        <div class="error">{{ error }}</div>
+        {% endif %}
+
+        {% if not otp_sent %}
+        <!-- STEP 1: ENTER 10-DIGIT MOBILE NUMBER -->
+        <form method="POST" action="/citizen_login">
+            <input type="hidden" name="step" value="send_otp">
+            <label style="font-size:13px; color:#cbd5e1;">Enter 10-Digit Mobile Number</label>
+            <input type="tel" name="phone" pattern="[0-9]{10}" maxlength="10" placeholder="e.g., 9876543210" required>
+            <button type="submit">📲 Send Verification OTP</button>
+        </form>
+        {% else %}
+        <!-- SIMULATED SMS NOTIFICATION FOR DEMO -->
+        <div class="sms-box">
+            📩 <b>Simulated SMS to +91-{{ phone }}:</b><br>
+            Your Emergency SOS verification OTP is <b style="font-size:18px;">{{ demo_otp }}</b>
+        </div>
+
+        <!-- STEP 2: VERIFY 4-DIGIT OTP -->
+        <form method="POST" action="/citizen_login">
+            <input type="hidden" name="step" value="verify_otp">
+            <input type="hidden" name="phone" value="{{ phone }}">
+            <label style="font-size:13px; color:#cbd5e1;">Enter 4-Digit OTP</label>
+            <input type="text" name="otp" maxlength="4" placeholder="Enter 4-digit OTP" required>
+            <button type="submit" class="otp-btn">✅ Verify & Open SOS Portal</button>
+        </form>
+        <a href="/citizen_login" style="color:#94a3b8; font-size:12px; display:block; text-align:center; margin-top:8px;">Change Mobile Number</a>
+        {% endif %}
+
+        <a href="/admin" class="admin-link">🔒 Are you an Operator? Admin Login →</a>
+    </div>
+</body>
+</html>
