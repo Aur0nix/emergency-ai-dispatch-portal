@@ -249,49 +249,35 @@ def send_citizen_notification(contact, subject, message):
 
         return False, "Demo Mode (SMS provider not configured)"
 
-@app.route("/citizen_login", methods=["GET", "POST"])
-def citizen_login():
-    if session.get("citizen_contact"):
-        return redirect(url_for("index"))
-
-    error = None
-    name = ""
-    contact = ""
-
-    if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        contact = request.form.get("contact", "").strip()
-
-        if contact.isdigit() and len(contact) == 10:
-            contact_type = "phone"
-        elif "@" in contact and "." in contact.split("@")[-1]:
-            contact_type = "email"
-        else:
-            contact_type = None
-            error = "Please enter a valid 10-digit mobile number or Gmail / email address."
-
-        if not error:
-            session["citizen_contact"] = contact
-            session["contact_type"] = contact_type
-            session["citizen_name"] = name
-            return redirect(url_for("index"))
-
-    return render_template("citizen_login.html", error=error, name=name, contact=contact)
-
-@app.route("/citizen_logout")
-def citizen_logout():
-    for k in ("citizen_contact", "contact_type", "citizen_name", "citizen_logged_in"):
-        session.pop(k, None)
-    return redirect(url_for("citizen_login"))
-
+# --- 4. PUBLIC CITIZEN SOS ROUTES ---
 @app.route("/")
 def index():
+    if not session.get("citizen_contact"):
+        return redirect(url_for("citizen_login"))
     return render_template(
         "index.html",
         departments=ALL_DEPARTMENTS,
-        citizen_contact=session.get("citizen_contact", ""),
-        citizen_name=session.get("citizen_name", "")
+        citizen_contact=session.get("citizen_contact")
     )
+
+@app.route("/citizen_login", methods=["GET", "POST"])
+def citizen_login():
+    error = None
+    if request.method == "POST":
+        contact = request.form.get("contact", "").strip()
+        if not contact:
+            error = "Please enter your Mobile Number or Gmail."
+        elif ("@" in contact and "." in contact) or (contact.isdigit() and len(contact) == 10):
+            session["citizen_contact"] = contact
+            return redirect(url_for("index"))
+        else:
+            error = "Enter a valid 10-digit Mobile Number or Gmail address."
+    return render_template("citizen_login.html", error=error)
+
+@app.route("/citizen_logout")
+def citizen_logout():
+    session.pop("citizen_contact", None)
+    return redirect(url_for("citizen_login"))
 
 @app.route("/report", methods=["POST"])
 def report():
