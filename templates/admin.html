@@ -66,6 +66,8 @@
     <div class="navbar">
         <h2>🛡️ Multi-Dept AI Command Center</h2>
         <div>
+            <button class="btn-top" onclick="location.reload()" style="background:#0284c7; border:none;">🔄 Refresh Now</button>
+            <button class="btn-top" id="auto-refresh-btn" onclick="toggleAutoRefresh()" style="background:#16a34a; border:none;">⏱️ Auto-Refresh: ON</button>
             <button class="btn-top" onclick="playSiren()" style="background:#dc2626; border:none;">🔊 Test Siren</button>
             <a href="/export_csv" class="btn-top" style="color:#4ade80;">📥 Export Full CSV</a>
             <a href="/" class="btn-top" style="color:#38bdf8;">+ Citizen SOS</a>
@@ -273,9 +275,23 @@
 
     <script>
         var map = L.map('map').setView([12.9600, 77.6000], 12);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '© OpenStreetMap contributors'
+        var clearStreet = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '© OpenStreetMap © CARTO',
+            maxZoom: 20
         }).addTo(map);
+        var osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap',
+            maxZoom: 19
+        });
+        var satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '© Esri',
+            maxZoom: 19
+        });
+        L.control.layers({
+            "🗺️ Clear Street": clearStreet,
+            "📍 Standard Map": osmLayer,
+            "🛰️ Satellite": satelliteLayer
+        }, null, { position: 'topright' }).addTo(map);
 
         var resources = [
             {% for res in resources %}
@@ -382,6 +398,29 @@
             osc.start();
             osc.stop(ctx.currentTime + 1.4);
         }
+
+        // Auto-refresh Admin queue every 10 seconds so reports from other devices appear automatically
+        var autoRefreshEnabled = localStorage.getItem("admin_auto_refresh") !== "false";
+        function updateAutoRefreshBtn() {
+            var btn = document.getElementById("auto-refresh-btn");
+            if (!btn) return;
+            btn.textContent = autoRefreshEnabled ? "⏱️ Auto-Refresh: ON" : "⏱️ Auto-Refresh: OFF";
+            btn.style.background = autoRefreshEnabled ? "#16a34a" : "#475569";
+        }
+        function toggleAutoRefresh() {
+            autoRefreshEnabled = !autoRefreshEnabled;
+            localStorage.setItem("admin_auto_refresh", autoRefreshEnabled);
+            updateAutoRefreshBtn();
+        }
+        updateAutoRefreshBtn();
+        setInterval(function() {
+            if (!autoRefreshEnabled) return;
+            var activeEl = document.activeElement;
+            if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "SELECT" || activeEl.tagName === "TEXTAREA")) {
+                return;
+            }
+            location.reload();
+        }, 10000);
     </script>
 </body>
 </html>
