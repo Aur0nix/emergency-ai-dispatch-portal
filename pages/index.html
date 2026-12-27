@@ -79,7 +79,10 @@
             <span>🚨 AI Emergency Response Portal</span>
             <span class="status-pill">● 10-Dept Dual-AI Engine (GitHub Pages Demo)</span>
         </div>
-        <button type="button" class="admin-btn" onclick="toggleLogPanel()">📋 Dispatch Log (<span id="log-count">0</span>)</button>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="admin-btn" onclick="toggleLogPanel()">📋 Dispatch Log (<span id="log-count">0</span>)</button>
+            <a href="./admin.html" class="admin-btn">🔒 Admin Command Center</a>
+        </div>
     </div>
 
     <div class="hero">
@@ -327,10 +330,18 @@
 
             const logs = JSON.parse(localStorage.getItem("emergency_logs") || "[]");
             logs.unshift({
+                id: Date.now(),
                 time: new Date().toLocaleTimeString(),
                 dept,
                 severity,
+                confidence,
                 unit: unit.name,
+                backupUnit: backupUnit || "",
+                dist: parseFloat(dist),
+                eta,
+                lat,
+                lon,
+                status: "Dispatched",
                 distEta: `${dist} km / ${eta} min`,
                 desc
             });
