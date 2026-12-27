@@ -4,6 +4,8 @@
     <title>Admin Command Center</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
     <style>
         body { font-family: 'Segoe UI', sans-serif; background: #f1f5f9; margin: 0; padding: 0; color: #1e293b; }
         .navbar { background: #0f172a; color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -324,15 +326,28 @@
                 radius: 10, fillColor: "#dc2626", color: "#7f1d1d", weight: 2, fillOpacity: 0.9
             }).addTo(map).bindPopup("<b>🚨 #" + inc.id + " [" + inc.type + " - " + inc.sev + "]</b><br>" + inc.desc + "<br>Primary: <b>" + inc.unit + "</b>" + backupHtml + imgHtml);
 
+            function drawRoadRoute(fromCoords, toCoords, color) {
+                if (L.Routing && L.Routing.control) {
+                    L.Routing.control({
+                        waypoints: [L.latLng(fromCoords[0], fromCoords[1]), L.latLng(toCoords[0], toCoords[1])],
+                        router: L.Routing.osrmv1({ serviceUrl: 'https://router.project-osrm.org/route/v1' }),
+                        lineOptions: { styles: [{ color: color, weight: 4, opacity: 0.85 }] },
+                        createMarker: function() { return null; },
+                        addWaypoints: false,
+                        draggableWaypoints: false,
+                        fitSelectedRoutes: false,
+                        show: false
+                    }).addTo(map);
+                } else {
+                    L.polyline([fromCoords, toCoords], { color: color, weight: 3, dashArray: '6, 8', opacity: 0.85 }).addTo(map);
+                }
+            }
+
             if (resourceCoords[inc.unit]) {
-                L.polyline([resourceCoords[inc.unit], [inc.lat, inc.lon]], {
-                    color: '#2563eb', weight: 3, dashArray: '6, 8', opacity: 0.85
-                }).addTo(map);
+                drawRoadRoute(resourceCoords[inc.unit], [inc.lat, inc.lon], '#2563eb');
             }
             if (inc.backup && resourceCoords[inc.backup]) {
-                L.polyline([resourceCoords[inc.backup], [inc.lat, inc.lon]], {
-                    color: '#703961', weight: 3, dashArray: '4, 6', opacity: 0.85
-                }).addTo(map);
+                drawRoadRoute(resourceCoords[inc.backup], [inc.lat, inc.lon], '#7c3aed');
             }
         });
 
@@ -402,7 +417,13 @@
             osc.stop(ctx.currentTime + 1.4);
         }
 
-        // Auto-refresh Admin queue every 10 seconds so reports from other devices appear automatically
+        // 5-second background polling + automatic siren for new Critical incidents
+        var knownIncidentIds = new Set(incidents.map(function(i) { return i.id; }));
+        if (sessionStorage.getItem("play_critical_siren") === "1") {
+            sessionStorage.removeItem("play_critical_siren");
+            try { playSiren(); } catch (e) {}
+        }
+
         var autoRefreshEnabled = localStorage.getItem("admin_auto_refresh") !== "false";
         function updateAutoRefreshBtn() {
             var btn = document.getElementById("auto-refresh-btn");
@@ -422,8 +443,22 @@
             if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "SELECT" || activeEl.tagName === "TEXTAREA")) {
                 return;
             }
-            location.reload();
-        }, 10000);
+            fetch("/api/admin_incidents")
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(data) {
+                    if (!data) return;
+                    var hasNewCritical = (data.critical_ids || []).some(function(id) { return !knownIncidentIds.has(id); });
+                    var changed = data.count !== knownIncidentIds.size || (data.active_ids || []).some(function(id) { return !knownIncidentIds.has(id); });
+                    if (hasNewCritical) {
+                        sessionStorage.setItem("play_critical_siren", "1");
+                        try { playSiren(); } catch (e) {}
+                    }
+                    if (changed) {
+                        location.reload();
+                    }
+                })
+                .catch(function() {});
+        }, 5000);
     </script>
 </body>
 </html>
