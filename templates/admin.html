@@ -166,10 +166,11 @@
                     </div>
 
                     <table id="active_table">
-                        <tr><th>ID</th><th>Photo</th><th>Incident</th><th>AI Severity</th><th>Assigned Units</th><th>Lifecycle</th><th>Action</th></tr>
+                        <tr><th>ID</th><th>Email</th><th>Photo</th><th>Incident</th><th>AI Severity</th><th>Assigned Units</th><th>Lifecycle</th><th>Action</th></tr>
                         {% for inc in incidents %}
                         <tr data-dept="{{ inc[2] }}" data-sev="{{ inc[3] }}">
                             <td>#{{ inc[0] }}</td>
+                            <td>{{ inc[15] if inc|length > 15 and inc[15] else '—' }}</td>
                             <td>
                                 {% if inc[8] %}
                                 <a href="/static/uploads/{{ inc[8] }}" target="_blank"><img src="/static/uploads/{{ inc[8] }}" class="thumb"></a>
