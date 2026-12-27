@@ -286,8 +286,6 @@ def citizen_logout():
 
 @app.route("/")
 def index():
-    if not session.get("citizen_contact"):
-        return redirect(url_for("citizen_login"))
     return render_template(
         "index.html",
         departments=ALL_DEPARTMENTS,
@@ -297,8 +295,6 @@ def index():
 
 @app.route("/report", methods=["POST"])
 def report():
-    if not session.get("citizen_contact"):
-        return redirect(url_for("citizen_login"))
     reporter_contact = session.get("citizen_contact", "")
     desc = request.form["description"]
     selected_type = request.form["type"]
