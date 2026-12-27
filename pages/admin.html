@@ -157,7 +157,7 @@
                     <div class="filter-bar" id="filter-bar"></div>
                     <table>
                         <thead>
-                            <tr><th>Time</th><th>Incident</th><th>AI Severity</th><th>Assigned Units</th><th>Lifecycle</th><th>Action</th></tr>
+                            <tr><th>Time</th><th>Email</th><th>Incident</th><th>AI Severity</th><th>Assigned Units</th><th>Lifecycle</th><th>Action</th></tr>
                         </thead>
                         <tbody id="active-tbody"></tbody>
                     </table>
@@ -233,6 +233,7 @@
             return JSON.parse(localStorage.getItem("emergency_logs") || "[]").map((item, idx) => ({
                 id: item.id || idx + 1,
                 time: item.time || "Just now",
+                email: item.email || "—",
                 dept: item.dept || "Medical",
                 severity: item.severity || "High",
                 confidence: item.confidence || 88,
@@ -322,6 +323,7 @@
                 ? filtered.map(inc => `
                     <tr>
                         <td>${inc.time}</td>
+                        <td>${inc.email || "—"}</td>
                         <td><b>[${inc.dept}]</b> ${inc.desc}</td>
                         <td><span class="${inc.severity}">${inc.severity}</span><br><small style="color:#64748b;">${inc.confidence}% conf</small></td>
                         <td><b>1°:</b> ${inc.unit} (${inc.distEta})${inc.backupUnit ? `<br><small style="color:#7c3aed;"><b>2° Backup:</b> ${inc.backupUnit}</small>` : ""}</td>
