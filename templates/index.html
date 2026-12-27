@@ -83,10 +83,10 @@
         </div>
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             {% if citizen_contact %}
-            <span style="font-size:12.5px; color:#94a3b8;">👤 {{ citizen_contact }}</span>
+            <span style="font-size:12.5px; color:#94a3b8;">👤 {% if citizen_name %}{{ citizen_name }} ({% endif %}{{ citizen_contact }}{% if citizen_name %}){% endif %}</span>
             {% endif %}
             <a href="/admin" class="admin-btn">🔒 Admin Command Center</a>
-            <a href="/citizen_logout" class="admin-btn" style="color:#f87171;">Logout</a>
+            <a href="/citizen_logout" class="admin-btn" style="color:#f87171;">Logout / Change Contact</a>
         </div>
     </div>
 
@@ -116,6 +116,13 @@
                 </div>
                 {% endif %}
             </div>
+            {% if notif_preview %}
+            <div style="margin-top: 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; padding: 10px 12px; border-radius: 6px; color: #1e3a8a; font-size: 13px;">
+                <strong>📩 Notification Sent to {{ citizen_contact }}</strong>
+                <span style="font-size:11.5px; color:#475569;">({{ notif_status }})</span>
+                <div style="margin-top:4px; color:#1e40af;">{{ notif_preview }}</div>
+            </div>
+            {% endif %}
             {% if incident_id %}
             <div class="tracker-box" id="live-tracker" data-incident-id="{{ incident_id }}">
                 <div class="tracker-title">
