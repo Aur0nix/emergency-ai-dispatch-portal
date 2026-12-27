@@ -179,7 +179,7 @@
                                 <b>[{{ inc[2] }}]</b> {{ inc[1] }}
                                 {% if inc|length > 15 and inc[15] %}
                                 <div style="margin-top:4px; font-size:11.5px; color:#1d4ed8;">
-                                    📱 <b>Reporter:</b> {{ inc[15] }}
+                                    📱 <b>Reporter:</b> {{ inc[15]|mask_contact }}
                                 </div>
                                 {% endif %}
                                 {% if inc|length > 14 and inc[14] %}
