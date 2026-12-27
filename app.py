@@ -182,159 +182,122 @@ def find_nearest_unit(cursor, dept_type, lat, lon):
             min_dist = d
     return best_id, best_name, min_dist
 
-# --- 4. CITIZEN OTP HELPERS & PUBLIC CITIZEN SOS ROUTES ---
-def send_email_otp(to_email, otp):
-    mail_user = os.environ.get("MAIL_EMAIL", "").strip()
-    mail_pass = os.environ.get("MAIL_APP_PASSWORD", "").strip()
-    if not mail_user or not mail_pass:
-        return False, "Gmail SMTP not configured"
-    try:
-        msg = EmailMessage()
-        msg["Subject"] = "Emergency SOS Portal - Verification OTP"
-        msg["From"] = mail_user
-        msg["To"] = to_email
-        msg.set_content(f"Your Emergency SOS verification OTP is: {otp}\n\nThis code is valid for 5 minutes.")
-        with smtplib.SMTP("smtp.gmail.com", 587, timeout=10) as server:
-            server.starttls()
-            server.login(mail_user, mail_pass)
-            server.send_message(msg)
-        return True, None
-    except Exception as e:
-        return False, str(e)
-
-def send_sms_otp(phone, otp):
-    fast2sms_key = os.environ.get("FAST2SMS_API_KEY", "").strip()
-    if fast2sms_key:
+# --- 4. CITIZEN NOTIFICATION HELPERS & PUBLIC CITIZEN SOS ROUTES ---
+def send_citizen_notification(contact, subject, message):
+    if not contact:
+        return False, "No contact provided"
+    if "@" in contact:
+        mail_user = os.environ.get("MAIL_EMAIL", "").strip()
+        mail_pass = os.environ.get("MAIL_APP_PASSWORD", "").strip()
+        if not mail_user or not mail_pass:
+            return False, "Demo Mode (Gmail SMTP not configured)"
         try:
-            payload = urllib.parse.urlencode({
-                "variables_values": otp,
-                "route": "otp",
-                "numbers": phone
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                "https://www.fast2sms.com/dev/bulkV2",
-                data=payload,
-                headers={"authorization": fast2sms_key, "Content-Type": "application/x-www-form-urlencoded"}
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if resp.status == 200:
-                    return True, None
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = mail_user
+            msg["To"] = contact
+            msg.set_content(message)
+            with smtplib.SMTP("smtp.gmail.com", 587, timeout=10) as server:
+                server.starttls()
+                server.login(mail_user, mail_pass)
+                server.send_message(msg)
+            return True, "Email sent via Gmail SMTP"
         except Exception as e:
-            return False, str(e)
+            return False, f"Demo Mode ({e})"
+    else:
+        fast2sms_key = os.environ.get("FAST2SMS_API_KEY", "").strip()
+        if fast2sms_key:
+            try:
+                payload = urllib.parse.urlencode({
+                    "message": message,
+                    "route": "q",
+                    "numbers": contact
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    "https://www.fast2sms.com/dev/bulkV2",
+                    data=payload,
+                    headers={"authorization": fast2sms_key, "Content-Type": "application/x-www-form-urlencoded"}
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    if resp.status == 200:
+                        return True, "SMS sent via Fast2SMS"
+            except Exception as e:
+                return False, f"Demo Mode ({e})"
 
-    twilio_sid = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
-    twilio_token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
-    twilio_from = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
-    if twilio_sid and twilio_token and twilio_from:
-        try:
-            to_number = phone if phone.startswith("+") else f"+91{phone}"
-            data = urllib.parse.urlencode({
-                "To": to_number,
-                "From": twilio_from,
-                "Body": f"Your Emergency SOS verification OTP is: {otp} (valid 5 mins)."
-            }).encode("utf-8")
-            auth_b64 = base64.b64encode(f"{twilio_sid}:{twilio_token}".encode("utf-8")).decode("utf-8")
-            req = urllib.request.Request(
-                f"https://api.twilio.com/2010-04-01/Accounts/{twilio_sid}/Messages.json",
-                data=data,
-                headers={"Authorization": f"Basic {auth_b64}"}
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if 200 <= resp.status < 300:
-                    return True, None
-        except Exception as e:
-            return False, str(e)
+        twilio_sid = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
+        twilio_token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
+        twilio_from = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
+        if twilio_sid and twilio_token and twilio_from:
+            try:
+                to_number = contact if contact.startswith("+") else f"+91{contact}"
+                data = urllib.parse.urlencode({
+                    "To": to_number,
+                    "From": twilio_from,
+                    "Body": message
+                }).encode("utf-8")
+                auth_b64 = base64.b64encode(f"{twilio_sid}:{twilio_token}".encode("utf-8")).decode("utf-8")
+                req = urllib.request.Request(
+                    f"https://api.twilio.com/2010-04-01/Accounts/{twilio_sid}/Messages.json",
+                    data=data,
+                    headers={"Authorization": f"Basic {auth_b64}"}
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    if 200 <= resp.status < 300:
+                        return True, "SMS sent via Twilio"
+            except Exception as e:
+                return False, f"Demo Mode ({e})"
 
-    return False, "SMS provider not configured"
+        return False, "Demo Mode (SMS provider not configured)"
 
 @app.route("/citizen_login", methods=["GET", "POST"])
 def citizen_login():
-    if session.get("citizen_logged_in"):
+    if session.get("citizen_contact"):
         return redirect(url_for("index"))
 
     error = None
-    otp_sent = False
-    method = session.get("citizen_otp_method", "phone")
-    contact = session.get("citizen_otp_contact", "")
-    demo_otp = None
-    delivery_status = None
+    name = ""
+    contact = ""
 
     if request.method == "POST":
-        step = request.form.get("step", "send_otp")
-        if step == "send_otp":
-            method = request.form.get("method", "phone")
-            if method == "email":
-                contact = request.form.get("email", "").strip()
-                if not contact or "@" not in contact or "." not in contact.split("@")[-1]:
-                    error = "Please enter a valid Gmail or email address."
-            else:
-                method = "phone"
-                contact = request.form.get("phone", "").strip()
-                if not (contact.isdigit() and len(contact) == 10):
-                    error = "Please enter a valid 10-digit mobile number."
+        name = request.form.get("name", "").strip()
+        contact = request.form.get("contact", "").strip()
 
-            if not error:
-                otp = f"{random.randint(100000, 999999)}"
-                session["citizen_otp"] = otp
-                session["citizen_otp_contact"] = contact
-                session["citizen_otp_method"] = method
-                session["citizen_otp_expires"] = time.time() + 300  # 5 minutes
+        if contact.isdigit() and len(contact) == 10:
+            contact_type = "phone"
+        elif "@" in contact and "." in contact.split("@")[-1]:
+            contact_type = "email"
+        else:
+            contact_type = None
+            error = "Please enter a valid 10-digit mobile number or Gmail / email address."
 
-                if method == "email":
-                    sent, reason = send_email_otp(contact, otp)
-                else:
-                    sent, reason = send_sms_otp(contact, otp)
+        if not error:
+            session["citizen_contact"] = contact
+            session["contact_type"] = contact_type
+            session["citizen_name"] = name
+            return redirect(url_for("index"))
 
-                otp_sent = True
-                if sent:
-                    delivery_status = f"OTP sent to {contact}."
-                else:
-                    demo_otp = otp
-                    delivery_status = f"Demo Mode ({reason})"
-
-        elif step == "verify_otp":
-            otp_sent = True
-            entered_otp = request.form.get("otp", "").strip()
-            saved_otp = session.get("citizen_otp")
-            expires_at = session.get("citizen_otp_expires", 0)
-
-            if not saved_otp or time.time() > expires_at:
-                error = "OTP has expired. Please request a new OTP."
-                otp_sent = False
-            elif entered_otp == saved_otp:
-                session["citizen_logged_in"] = True
-                session["citizen_contact"] = session.get("citizen_otp_contact", "")
-                for k in ("citizen_otp", "citizen_otp_expires", "citizen_otp_contact", "citizen_otp_method"):
-                    session.pop(k, None)
-                return redirect(url_for("index"))
-            else:
-                error = "Invalid 6-digit OTP. Please try again."
-
-    return render_template(
-        "citizen_login.html",
-        error=error,
-        otp_sent=otp_sent,
-        method=method,
-        contact=contact,
-        demo_otp=demo_otp,
-        delivery_status=delivery_status
-    )
+    return render_template("citizen_login.html", error=error, name=name, contact=contact)
 
 @app.route("/citizen_logout")
 def citizen_logout():
-    for k in ("citizen_logged_in", "citizen_contact", "citizen_otp", "citizen_otp_expires", "citizen_otp_contact", "citizen_otp_method"):
+    for k in ("citizen_contact", "contact_type", "citizen_name", "citizen_logged_in"):
         session.pop(k, None)
     return redirect(url_for("citizen_login"))
 
 @app.route("/")
 def index():
-    if not session.get("citizen_logged_in"):
+    if not session.get("citizen_contact"):
         return redirect(url_for("citizen_login"))
-    return render_template("index.html", departments=ALL_DEPARTMENTS, citizen_contact=session.get("citizen_contact", ""))
+    return render_template(
+        "index.html",
+        departments=ALL_DEPARTMENTS,
+        citizen_contact=session.get("citizen_contact", ""),
+        citizen_name=session.get("citizen_name", "")
+    )
 
 @app.route("/report", methods=["POST"])
 def report():
-    if not session.get("citizen_logged_in"):
+    if not session.get("citizen_contact"):
         return redirect(url_for("citizen_login"))
     reporter_contact = session.get("citizen_contact", "")
     desc = request.form["description"]
@@ -408,10 +371,21 @@ def report():
     conn.commit()
     conn.close()
 
+    notif_preview = (
+        f"Incident #{incident_id} Dispatched | Dept: {etype} | Severity: {severity} | "
+        f"Unit: {best_unit} (ETA {eta_mins} mins). Safety Tips: {safety_tips}"
+    )
+    notif_sent, notif_status = send_citizen_notification(
+        reporter_contact,
+        f"Emergency SOS #{incident_id} Dispatched ({etype} - {severity})",
+        notif_preview
+    )
+
     return render_template(
         "index.html",
         departments=ALL_DEPARTMENTS,
         citizen_contact=reporter_contact,
+        citizen_name=session.get("citizen_name", ""),
         success=True,
         incident_id=incident_id,
         etype=etype,
@@ -424,7 +398,10 @@ def report():
         eta=eta_mins,
         first_aid=safety_tips,
         ai_engine=ai_engine,
-        ai_summary=ai_summary
+        ai_summary=ai_summary,
+        notif_sent=notif_sent,
+        notif_status=notif_status,
+        notif_preview=notif_preview
     )
 
 @app.route("/api/status/<int:inc_id>")
@@ -532,9 +509,12 @@ def advance_status(inc_id):
 
     conn = get_db()
     c = conn.cursor()
-    row = c.execute("SELECT COALESCE(status, 'Dispatched'), assigned_unit, COALESCE(backup_unit, '') FROM incidents WHERE id=?", (inc_id,)).fetchone()
+    row = c.execute(
+        "SELECT COALESCE(status, 'Dispatched'), assigned_unit, COALESCE(backup_unit, ''), type, severity, eta_mins, COALESCE(reporter_contact, '') FROM incidents WHERE id=?",
+        (inc_id,)
+    ).fetchone()
     if row:
-        curr_status, primary_u, backup_u = row
+        curr_status, primary_u, backup_u, dept, sev, eta_m, rep_contact = row
         new_status = next_map.get(curr_status, "Resolved")
         c.execute("UPDATE incidents SET status=? WHERE id=?", (new_status, inc_id))
         if new_status == "Resolved":
@@ -542,8 +522,14 @@ def advance_status(inc_id):
                 c.execute("UPDATE resources SET status='Available' WHERE name=?", (primary_u,))
             if backup_u:
                 c.execute("UPDATE resources SET status='Available' WHERE name=?", (backup_u,))
-    conn.commit()
-    conn.close()
+        conn.commit()
+        conn.close()
+        if rep_contact:
+            tips = get_safety_tips(dept, sev)
+            msg = f"Incident #{inc_id} Update: Status is now '{new_status}' | Dept: {dept} | Severity: {sev} | Unit: {primary_u} (ETA {eta_m} mins). {tips}"
+            send_citizen_notification(rep_contact, f"Emergency SOS #{inc_id} Status: {new_status}", msg)
+    else:
+        conn.close()
     return redirect(url_for("admin_dashboard"))
 
 @app.route("/resolve/<int:inc_id>")
@@ -552,7 +538,10 @@ def resolve_incident(inc_id):
         return redirect(url_for("login"))
     conn = get_db()
     c = conn.cursor()
-    row = c.execute("SELECT assigned_unit, COALESCE(backup_unit, '') FROM incidents WHERE id=?", (inc_id,)).fetchone()
+    row = c.execute(
+        "SELECT assigned_unit, COALESCE(backup_unit, ''), type, severity, eta_mins, COALESCE(reporter_contact, '') FROM incidents WHERE id=?",
+        (inc_id,)
+    ).fetchone()
     if row:
         if row[0]:
             c.execute("UPDATE resources SET status='Available' WHERE name=?", (row[0],))
@@ -561,6 +550,10 @@ def resolve_incident(inc_id):
     c.execute("UPDATE incidents SET status='Resolved' WHERE id=?", (inc_id,))
     conn.commit()
     conn.close()
+    if row and row[5]:
+        dept, sev, eta_m, rep_contact = row[2], row[3], row[4], row[5]
+        msg = f"Incident #{inc_id} Update: Status is now 'Resolved' | Dept: {dept} | Severity: {sev} | Unit: {row[0]}. Thank you for using Emergency SOS."
+        send_citizen_notification(rep_contact, f"Emergency SOS #{inc_id} Resolved", msg)
     return redirect(url_for("admin_dashboard"))
 
 @app.route("/export_csv")
