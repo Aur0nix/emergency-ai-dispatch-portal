@@ -23,6 +23,19 @@ app.secret_key = os.environ.get("SECRET_KEY", "super_secret_mini_project_key")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "emergency.db")
 
+@app.template_filter("mask_contact")
+def mask_contact(contact):
+    if not contact:
+        return ""
+    if "@" in contact:
+        local, domain = contact.split("@", 1)
+        if len(local) <= 2:
+            return local[0] + "***@" + domain
+        return local[:2] + "***@" + domain
+    if len(contact) >= 4:
+        return contact[:2] + "*" * (len(contact) - 4) + contact[-2:]
+    return "***"
+
 def get_db():
     return sqlite3.connect(DB_PATH, timeout=10)
 
