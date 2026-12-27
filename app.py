@@ -140,7 +140,7 @@ def init_db():
                  (id INTEGER PRIMARY KEY, description TEXT, type TEXT, severity TEXT, lat REAL, lon REAL,
                   assigned_unit TEXT, distance_km REAL, image_file TEXT, eta_mins INTEGER,
                   confidence REAL, status TEXT, backup_unit TEXT, ai_engine TEXT, ai_summary TEXT,
-                  reporter_contact TEXT)''')
+                  reporter_contact TEXT, citizen_email TEXT)''')
 
     for col in [
         "image_file TEXT",
@@ -150,7 +150,8 @@ def init_db():
         "backup_unit TEXT DEFAULT ''",
         "ai_engine TEXT DEFAULT 'Local Naive Bayes'",
         "ai_summary TEXT DEFAULT ''",
-        "reporter_contact TEXT DEFAULT ''"
+        "reporter_contact TEXT DEFAULT ''",
+        "citizen_email TEXT DEFAULT ''"
     ]:
         try:
             c.execute(f"ALTER TABLE incidents ADD COLUMN {col}")
@@ -296,6 +297,7 @@ def citizen_logout():
 def report():
     reporter_contact = session.get("citizen_contact", "")
     desc = request.form["description"]
+    citizen_email = request.form.get("email", "").strip()
     selected_type = request.form["type"]
     lat = float(request.form["lat"])
     lon = float(request.form["lon"])
@@ -359,19 +361,20 @@ def report():
             backup_unit = b_name
 
     c.execute("""INSERT INTO incidents
-                 (description, type, severity, lat, lon, assigned_unit, distance_km, image_file, eta_mins, confidence, status, backup_unit, ai_engine, ai_summary, reporter_contact)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dispatched', ?, ?, ?, ?)""",
-              (desc, etype, severity, lat, lon, best_unit, min_dist, image_filename, eta_mins, confidence, backup_unit, ai_engine, ai_summary, reporter_contact))
+                 (description, type, severity, lat, lon, assigned_unit, distance_km, image_file, eta_mins, confidence, status, backup_unit, ai_engine, ai_summary, reporter_contact, citizen_email)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dispatched', ?, ?, ?, ?, ?)""",
+              (desc, etype, severity, lat, lon, best_unit, min_dist, image_filename, eta_mins, confidence, backup_unit, ai_engine, ai_summary, reporter_contact, citizen_email))
     incident_id = c.lastrowid
     conn.commit()
     conn.close()
 
+    notify_target = citizen_email or reporter_contact
     notif_preview = (
         f"Incident #{incident_id} Dispatched | Dept: {etype} | Severity: {severity} | "
         f"Unit: {best_unit} (ETA {eta_mins} mins). Safety Tips: {safety_tips}"
     )
     notif_sent, notif_status = send_citizen_notification(
-        reporter_contact,
+        notify_target,
         f"Emergency SOS #{incident_id} Dispatched ({etype} - {severity})",
         notif_preview
     )
@@ -447,7 +450,7 @@ def admin_dashboard():
         SELECT id, description, type, severity, lat, lon, assigned_unit, distance_km,
                image_file, eta_mins, confidence, COALESCE(status, 'Dispatched'),
                COALESCE(backup_unit, ''), COALESCE(ai_engine, 'Local Naive Bayes'),
-               COALESCE(ai_summary, ''), COALESCE(reporter_contact, '')
+               COALESCE(ai_summary, ''), COALESCE(NULLIF(citizen_email, ''), COALESCE(reporter_contact, ''))
         FROM incidents
         WHERE COALESCE(status, 'Dispatched') != 'Resolved'
         ORDER BY CASE severity
@@ -460,7 +463,7 @@ def admin_dashboard():
         SELECT id, description, type, severity, lat, lon, assigned_unit, distance_km,
                image_file, eta_mins, confidence, COALESCE(status, 'Dispatched'),
                COALESCE(backup_unit, ''), COALESCE(ai_engine, 'Local Naive Bayes'),
-               COALESCE(ai_summary, ''), COALESCE(reporter_contact, '')
+               COALESCE(ai_summary, ''), COALESCE(NULLIF(citizen_email, ''), COALESCE(reporter_contact, ''))
         FROM incidents
         WHERE status = 'Resolved'
         ORDER BY id DESC
