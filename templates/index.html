@@ -60,7 +60,15 @@
         .loc-status { font-size: 12.5px; color: #0284c7; font-weight: 600; margin-top: 6px; }
 
         .sos-submit { width: 100%; margin-top: 18px; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white; border: none; padding: 14px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35); }
-        .sos-submit:hover { transform: translateY(-1px); }
+        .sos-submit:hover:not(:disabled) { transform: translateY(-1px); }
+        .sos-submit:disabled { opacity: 0.75; cursor: not-allowed; background: #64748b; box-shadow: none; }
+
+        .tracker-box { margin-top: 14px; background: white; border: 1px solid #a7f3d0; border-radius: 8px; padding: 12px 14px; }
+        .tracker-title { font-size: 12.5px; font-weight: 700; color: #065f46; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .tracker-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+        .tracker-step { text-align: center; padding: 8px 6px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
+        .tracker-step.done { background: #dcfce7; color: #166534; border-color: #86efac; }
+        .tracker-step.current { background: #0284c7; color: white; border-color: #0369a1; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.3); }
 
         .helpline-bar { max-width: 1140px; margin: 0 auto 30px; padding: 0 20px; display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
         .helpline-chip { background: white; border: 1px solid #e2e8f0; padding: 7px 14px; border-radius: 20px; font-size: 12px; color: #475569; font-weight: 600; }
@@ -102,10 +110,24 @@
                 </div>
                 {% endif %}
             </div>
+            {% if incident_id %}
+            <div class="tracker-box" id="live-tracker" data-incident-id="{{ incident_id }}">
+                <div class="tracker-title">
+                    <span>📡 Live Response Status (Incident #{{ incident_id }})</span>
+                    <span id="tracker-live-label" style="color:#0284c7;">● Live (5s updates)</span>
+                </div>
+                <div class="tracker-steps">
+                    <div class="tracker-step current" data-stage="Dispatched">1. Dispatched</div>
+                    <div class="tracker-step" data-stage="En Route">2. En Route</div>
+                    <div class="tracker-step" data-stage="On Scene">3. On Scene</div>
+                    <div class="tracker-step" data-stage="Resolved">4. Resolved</div>
+                </div>
+            </div>
+            {% endif %}
         </div>
         {% endif %}
 
-        <form method="POST" action="/report" enctype="multipart/form-data" class="form-grid">
+        <form method="POST" action="/report" enctype="multipart/form-data" class="form-grid" onsubmit="handleSosSubmit()">
             <div>
                 <div class="section-title">1. Incident Details & AI Triage</div>
 
@@ -166,7 +188,7 @@
                 <input type="hidden" id="lat" name="lat" value="12.9716">
                 <input type="hidden" id="lon" name="lon" value="77.5946">
 
-                <button type="submit" class="sos-submit">🚨 DISPATCH NEAREST RESCUE UNIT</button>
+                <button type="submit" id="sos-submit-btn" class="sos-submit">🚨 DISPATCH NEAREST RESCUE UNIT</button>
             </div>
         </form>
     </div>
@@ -314,6 +336,54 @@
 
             recognition.start();
         }
+
+        function handleSosSubmit() {
+            var btn = document.getElementById("sos-submit-btn");
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = "⏳ Analyzing with AI & Dispatching...";
+            }
+        }
+
+        (function initLiveStatusTracker() {
+            var tracker = document.getElementById("live-tracker");
+            if (!tracker) return;
+            var incId = tracker.getAttribute("data-incident-id");
+            var stages = ["Dispatched", "En Route", "On Scene", "Resolved"];
+
+            function updateTrackerUI(status) {
+                var idx = stages.indexOf(status);
+                if (idx === -1) idx = 0;
+                tracker.querySelectorAll(".tracker-step").forEach(function(el, i) {
+                    el.classList.remove("done", "current");
+                    if (status === "Resolved" || i < idx) {
+                        el.classList.add("done");
+                    } else if (i === idx) {
+                        el.classList.add("current");
+                    }
+                });
+                if (status === "Resolved") {
+                    var lbl = document.getElementById("tracker-live-label");
+                    if (lbl) {
+                        lbl.textContent = "✅ Resolved";
+                        lbl.style.color = "#16a34a";
+                    }
+                }
+            }
+
+            var pollTimer = setInterval(function() {
+                fetch("/api/status/" + incId)
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .then(function(data) {
+                        if (!data || !data.status) return;
+                        updateTrackerUI(data.status);
+                        if (data.status === "Resolved") {
+                            clearInterval(pollTimer);
+                        }
+                    })
+                    .catch(function() {});
+            }, 5000);
+        })();
     </script>
 </body>
 </html>
