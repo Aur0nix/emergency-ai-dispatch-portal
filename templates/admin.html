@@ -6,6 +6,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
     <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
     <style>
         body { font-family: 'Segoe UI', sans-serif; background: #f1f5f9; margin: 0; padding: 0; color: #1e293b; }
         .navbar { background: #0f172a; color: white; padding: 15px 30px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -137,9 +138,12 @@
         <div class="map-card">
             <div class="map-header">
                 <h3 style="margin:0;">🗺️ Live GPS Dispatch & Multi-Unit Route Map</h3>
-                <div class="search-bar">
-                    <input type="text" id="admin_search" placeholder="🔍 Search any place or station..." onkeypress="if(event.key==='Enter'){searchAdminMap();}">
-                    <button type="button" onclick="searchAdminMap()">Search</button>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <button type="button" id="heatmap-toggle-btn" onclick="toggleHeatmap()" style="background:#f97316; color:white; border:none; padding:8px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">🔥 Danger Heatmap</button>
+                    <div class="search-bar">
+                        <input type="text" id="admin_search" placeholder="🔍 Search any place or station..." onkeypress="if(event.key==='Enter'){searchAdminMap();}">
+                        <button type="button" onclick="searchAdminMap()">Search</button>
+                    </div>
                 </div>
             </div>
             <div id="map"></div>
@@ -178,6 +182,11 @@
                             </td>
                             <td>
                                 <b>[{{ inc[2] }}]</b> {{ inc[1] }}
+                                {% if inc|length > 16 and inc[16] and inc[16] > 1 %}
+                                <div style="margin-top:4px; display:inline-block; font-size:11.5px; font-weight:700; color:#6d28d9; background:#ede9fe; padding:3px 8px; border-radius:12px;">
+                                    👥 {{ inc[16] }} Citizens Reported This
+                                </div>
+                                {% endif %}
                                 {% if inc|length > 15 and inc[15] %}
                                 <div style="margin-top:4px; font-size:11.5px; color:#1d4ed8;">
                                     📱 <b>Reporter:</b> {{ inc[15]|mask_contact }}
@@ -239,7 +248,7 @@
                         <tr><th>Unit Name</th><th>Dept</th><th>Status</th><th>Action</th></tr>
                         {% for res in resources %}
                         <tr>
-                            <td>{{ res[1] }}</td><td>{{ res[2] }}</td><td><b>{{ res[5] }}</b></td>
+                            <td><a href="/unit/{{ res[1] }}" target="_blank" style="color:#0284c7; font-weight:600; text-decoration:none;">🚑 {{ res[1] }}</a></td><td>{{ res[2] }}</td><td><b>{{ res[5] }}</b></td>
                             <td>
                                 {% if res[5] == 'Busy' %}
                                 <a class="btn-free" href="/release/{{ res[0] }}">Free</a>
@@ -304,6 +313,9 @@
             "⛰️ Terrain": googleTerrain
         }, null, { position: 'topright' }).addTo(map);
 
+        var liveMarkersGroup = L.layerGroup().addTo(map);
+        var routeControls = [];
+
         var resources = [
             {% for res in resources %}
             { name: {{ res[1]|tojson }}, type: {{ res[2]|tojson }}, lat: {{ res[3] }}, lon: {{ res[4] }}, status: {{ res[5]|tojson }} },
@@ -316,7 +328,7 @@
             var pinColor = (r.status === "Available") ? "#16a34a" : "#f59e0b";
             L.circleMarker([r.lat, r.lon], {
                 radius: 8, fillColor: pinColor, color: "#ffffff", weight: 2, fillOpacity: 0.9
-            }).addTo(map).bindPopup("<b>" + r.name + "</b><br>Dept: " + r.type + "<br>Status: <b>" + r.status + "</b>");
+            }).addTo(liveMarkersGroup).bindPopup("<b>" + r.name + "</b><br>Dept: " + r.type + "<br>Status: <b>" + r.status + "</b><br><a href='/unit/" + encodeURIComponent(r.name) + "' target='_blank'>🧭 Open Responder View</a>");
         });
 
         var incidents = [
@@ -330,11 +342,11 @@
             var backupHtml = inc.backup ? "<br>Backup: <b>" + inc.backup + "</b>" : "";
             L.circleMarker([inc.lat, inc.lon], {
                 radius: 10, fillColor: "#dc2626", color: "#7f1d1d", weight: 2, fillOpacity: 0.9
-            }).addTo(map).bindPopup("<b>🚨 #" + inc.id + " [" + inc.type + " - " + inc.sev + "]</b><br>" + inc.desc + "<br>Primary: <b>" + inc.unit + "</b>" + backupHtml + imgHtml);
+            }).addTo(liveMarkersGroup).bindPopup("<b>🚨 #" + inc.id + " [" + inc.type + " - " + inc.sev + "]</b><br>" + inc.desc + "<br>Primary: <b>" + inc.unit + "</b>" + backupHtml + imgHtml);
 
             function drawRoadRoute(fromCoords, toCoords, color) {
                 if (L.Routing && L.Routing.control) {
-                    L.Routing.control({
+                    var rc = L.Routing.control({
                         waypoints: [L.latLng(fromCoords[0], fromCoords[1]), L.latLng(toCoords[0], toCoords[1])],
                         router: L.Routing.osrmv1({ serviceUrl: 'https://router.project-osrm.org/route/v1' }),
                         lineOptions: { styles: [{ color: color, weight: 4, opacity: 0.85 }] },
@@ -344,8 +356,9 @@
                         fitSelectedRoutes: false,
                         show: false
                     }).addTo(map);
+                    routeControls.push(rc);
                 } else {
-                    L.polyline([fromCoords, toCoords], { color: color, weight: 3, dashArray: '6, 8', opacity: 0.85 }).addTo(map);
+                    L.polyline([fromCoords, toCoords], { color: color, weight: 3, dashArray: '6, 8', opacity: 0.85 }).addTo(liveMarkersGroup);
                 }
             }
 
@@ -356,6 +369,35 @@
                 drawRoadRoute(resourceCoords[inc.backup], [inc.lat, inc.lon], '#7c3aed');
             }
         });
+
+        var heatPoints = [
+            {% for hp in heatmap_points %}
+            [{{ hp[0] }}, {{ hp[1] }}, {{ 1.0 if hp[2] == 'Critical' else (0.7 if hp[2] == 'High' else 0.4) }}],
+            {% endfor %}
+        ];
+        var heatLayer = (typeof L.heatLayer === "function") ? L.heatLayer(heatPoints, { radius: 28, blur: 18, maxZoom: 17 }) : null;
+        var showingHeatmap = false;
+        function toggleHeatmap() {
+            var btn = document.getElementById("heatmap-toggle-btn");
+            if (!heatLayer) {
+                alert("Heatmap library still loading.");
+                return;
+            }
+            showingHeatmap = !showingHeatmap;
+            if (showingHeatmap) {
+                map.removeLayer(liveMarkersGroup);
+                routeControls.forEach(function(rc) { try { map.removeControl(rc); } catch(e) {} });
+                heatLayer.addTo(map);
+                btn.textContent = "📍 Live Pins";
+                btn.style.background = "#0284c7";
+            } else {
+                map.removeLayer(heatLayer);
+                liveMarkersGroup.addTo(map);
+                routeControls.forEach(function(rc) { try { rc.addTo(map); } catch(e) {} });
+                btn.textContent = "🔥 Danger Heatmap";
+                btn.style.background = "#f97316";
+            }
+        }
 
         function filterQueue(criteria, btn) {
             document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
