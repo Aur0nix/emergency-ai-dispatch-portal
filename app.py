@@ -3,7 +3,7 @@ import csv
 import io
 import sqlite3
 import math
-from flask import Flask, request, render_template, redirect, url_for, session, Response
+from flask import Flask, request, render_template, redirect, url_for, session, Response, jsonify
 from werkzeug.utils import secure_filename
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
@@ -246,6 +246,7 @@ def report():
                  (description, type, severity, lat, lon, assigned_unit, distance_km, image_file, eta_mins, confidence, status, backup_unit, ai_engine, ai_summary)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dispatched', ?, ?, ?)""",
               (desc, etype, severity, lat, lon, best_unit, min_dist, image_filename, eta_mins, confidence, backup_unit, ai_engine, ai_summary))
+    incident_id = c.lastrowid
     conn.commit()
     conn.close()
 
@@ -253,6 +254,7 @@ def report():
         "index.html",
         departments=ALL_DEPARTMENTS,
         success=True,
+        incident_id=incident_id,
         etype=etype,
         ai_detected=ai_detected,
         severity=severity,
@@ -265,6 +267,33 @@ def report():
         ai_engine=ai_engine,
         ai_summary=ai_summary
     )
+
+@app.route("/api/status/<int:inc_id>")
+def api_incident_status(inc_id):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT COALESCE(status, 'Dispatched'), assigned_unit, COALESCE(backup_unit, '') FROM incidents WHERE id=?",
+        (inc_id,)
+    ).fetchone()
+    conn.close()
+    if not row:
+        return jsonify({"error": "Incident not found"}), 404
+    return jsonify({"id": inc_id, "status": row[0], "unit": row[1], "backup_unit": row[2]})
+
+@app.route("/api/admin_incidents")
+def api_admin_incidents():
+    if not session.get("admin_logged_in"):
+        return jsonify({"error": "Unauthorized"}), 401
+    conn = get_db()
+    rows = conn.execute("""
+        SELECT id, severity FROM incidents
+        WHERE COALESCE(status, 'Dispatched') != 'Resolved'
+        ORDER BY id DESC
+    """).fetchall()
+    conn.close()
+    active_ids = [r[0] for r in rows]
+    critical_ids = [r[0] for r in rows if r[1] == "Critical"]
+    return jsonify({"active_ids": active_ids, "critical_ids": critical_ids, "count": len(active_ids)})
 
 # --- 5. ADMIN AUTHENTICATION & COMMAND CENTER ---
 @app.route("/login", methods=["GET", "POST"])
