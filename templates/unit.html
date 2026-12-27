@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Responder View — {{ unit_name }}</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #f8fafc; min-height: 100vh; padding: 18px; }
+        .container { max-width: 540px; margin: 0 auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .unit-badge { background: #1e293b; border: 1px solid #334155; padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 15px; }
+        .status-pill { padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; background: #16a34a; color: white; }
+        .status-busy { background: #dc2626; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.35); margin-bottom: 16px; }
+        .tag { display: inline-block; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; margin-right: 6px; margin-bottom: 8px; }
+        .sev-Critical { background: #dc2626; color: white; }
+        .sev-High { background: #d97706; color: white; }
+        .sev-Low { background: #16a34a; color: white; }
+        .dept-tag { background: #2563eb; color: white; }
+        .dup-tag { background: #7c3aed; color: white; }
+        h2 { font-size: 20px; margin: 6px 0 10px; }
+        .meta { color: #cbd5e1; font-size: 14px; line-height: 1.6; margin-bottom: 14px; }
+        .scene-img { width: 100%; max-height: 240px; object-fit: cover; border-radius: 10px; border: 1px solid #475569; margin-bottom: 14px; }
+        .nav-btn { display: block; width: 100%; text-align: center; background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%); color: white; text-decoration: none; padding: 15px; border-radius: 10px; font-size: 16px; font-weight: 700; box-shadow: 0 4px 14px rgba(22, 163, 74, 0.4); }
+        .nav-btn:hover { opacity: 0.95; }
+        .back-link { display: block; text-align: center; color: #38bdf8; text-decoration: none; font-size: 13.5px; margin-top: 14px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="unit-badge">🚑 {{ unit_name }}</div>
+            <span class="status-pill {{ 'status-busy' if incident else '' }}">
+                {{ '● ON MISSION' if incident else '● STANDBY / READY' }}
+            </span>
+        </div>
+
+        {% if incident %}
+        <div class="card">
+            <div>
+                <span class="tag dept-tag">{{ incident[2] }}</span>
+                <span class="tag sev-{{ incident[3] }}">{{ incident[3] }}</span>
+                {% if incident[10] and incident[10] > 1 %}
+                <span class="tag dup-tag">👥 {{ incident[10] }} Citizens Reported This</span>
+                {% endif %}
+            </div>
+            <h2>Incident #{{ incident[0] }} — {{ incident[9] }}</h2>
+            <div class="meta">
+                <b>Details:</b> {{ incident[1] }}<br>
+                <b>Distance:</b> {{ incident[6] }} km &nbsp;|&nbsp; <b>ETA:</b> {{ incident[7] or 5 }} mins<br>
+                <b>GPS:</b> {{ incident[4] }}, {{ incident[5] }}
+            </div>
+
+            {% if incident[8] %}
+            <img src="/static/uploads/{{ incident[8] }}" alt="Citizen Scene Photo" class="scene-img">
+            {% endif %}
+
+            <a class="nav-btn" href="https://www.google.com/maps/dir/?api=1&destination={{ incident[4] }},{{ incident[5] }}" target="_blank" rel="noopener">
+                🧭 Start Navigation in Google Maps
+            </a>
+        </div>
+        {% else %}
+        <div class="card" style="text-align:center; padding:32px 20px;">
+            <h2>✅ No Active Dispatch</h2>
+            <p style="color:#94a3b8; font-size:14px; margin-top:8px;">
+                {{ unit_name }} is currently on standby and ready for the next emergency.
+            </p>
+        </div>
+        {% endif %}
+
+        <a href="/admin" class="back-link">🛡️ Back to Admin Command Center</a>
+    </div>
+</body>
+</html>
