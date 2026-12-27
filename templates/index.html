@@ -81,7 +81,13 @@
             <span>🚨 AI Emergency Response Portal</span>
             <span class="status-pill">● 10-Dept Dual-AI Engine</span>
         </div>
-        <a href="/admin" class="admin-btn">🔒 Admin Command Center</a>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            {% if citizen_contact %}
+            <span style="font-size:12.5px; color:#94a3b8;">👤 {{ citizen_contact }}</span>
+            {% endif %}
+            <a href="/admin" class="admin-btn">🔒 Admin Command Center</a>
+            <a href="/citizen_logout" class="admin-btn" style="color:#f87171;">Logout</a>
+        </div>
     </div>
 
     <div class="hero">
