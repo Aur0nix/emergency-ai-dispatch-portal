@@ -10,9 +10,15 @@ from sklearn.naive_bayes import MultinomialNB
 from gemini_triage import analyze_incident_with_gemini
 
 app = Flask(__name__)
-app.secret_key = "super_secret_mini_project_key"
+app.secret_key = os.environ.get("SECRET_KEY", "super_secret_mini_project_key")
 
-UPLOAD_FOLDER = os.path.join("static", "uploads")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "emergency.db")
+
+def get_db():
+    return sqlite3.connect(DB_PATH, timeout=10)
+
+UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
@@ -105,7 +111,7 @@ def calculate_distance(lat1, lon1, lat2, lon2):
 
 # --- 3. DATABASE INITIALIZATION ---
 def init_db():
-    conn = sqlite3.connect("emergency.db")
+    conn = get_db()
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS resources
                  (id INTEGER PRIMARY KEY, name TEXT, type TEXT, lat REAL, lon REAL, status TEXT)''')
@@ -215,7 +221,7 @@ def report():
         ai_engine = "Local Naive Bayes"
         ai_summary = ""
 
-    conn = sqlite3.connect("emergency.db")
+    conn = get_db()
     c = conn.cursor()
 
     # Primary Unit Allocation
@@ -276,7 +282,7 @@ def admin_dashboard():
     if not session.get("admin_logged_in"):
         return redirect(url_for("login"))
 
-    conn = sqlite3.connect("emergency.db")
+    conn = get_db()
     active_incidents = conn.execute("""
         SELECT * FROM incidents
         WHERE COALESCE(status, 'Dispatched') != 'Resolved'
@@ -328,7 +334,7 @@ def advance_status(inc_id):
         "On Scene": "Resolved"
     }
 
-    conn = sqlite3.connect("emergency.db")
+    conn = get_db()
     c = conn.cursor()
     row = c.execute("SELECT COALESCE(status, 'Dispatched'), assigned_unit, COALESCE(backup_unit, '') FROM incidents WHERE id=?", (inc_id,)).fetchone()
     if row:
@@ -348,7 +354,7 @@ def advance_status(inc_id):
 def resolve_incident(inc_id):
     if not session.get("admin_logged_in"):
         return redirect(url_for("login"))
-    conn = sqlite3.connect("emergency.db")
+    conn = get_db()
     c = conn.cursor()
     row = c.execute("SELECT assigned_unit, COALESCE(backup_unit, '') FROM incidents WHERE id=?", (inc_id,)).fetchone()
     if row:
@@ -365,7 +371,7 @@ def resolve_incident(inc_id):
 def export_csv():
     if not session.get("admin_logged_in"):
         return redirect(url_for("login"))
-    conn = sqlite3.connect("emergency.db")
+    conn = get_db()
     rows = conn.execute("""
         SELECT id, description, type, severity, confidence, assigned_unit, COALESCE(backup_unit, ''), distance_km, eta_mins, COALESCE(status, 'Dispatched'), COALESCE(ai_engine, 'Local Naive Bayes'), COALESCE(ai_summary, '')
         FROM incidents ORDER BY id DESC
@@ -387,7 +393,7 @@ def export_csv():
 def add_unit():
     if not session.get("admin_logged_in"):
         return redirect(url_for("login"))
-    conn = sqlite3.connect("emergency.db")
+    conn = get_db()
     conn.execute(
         "INSERT INTO resources (name, type, lat, lon, status) VALUES (?, ?, ?, ?, 'Available')",
         (request.form["name"], request.form["type"], float(request.form["lat"]), float(request.form["lon"]))
@@ -400,7 +406,7 @@ def add_unit():
 def release_unit(res_id):
     if not session.get("admin_logged_in"):
         return redirect(url_for("login"))
-    conn = sqlite3.connect("emergency.db")
+    conn = get_db()
     conn.execute("UPDATE resources SET status='Available' WHERE id=?", (res_id,))
     conn.commit()
     conn.close()
@@ -412,4 +418,4 @@ def logout():
     return redirect(url_for("index"))
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)
