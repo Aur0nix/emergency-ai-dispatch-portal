@@ -3,6 +3,14 @@ import csv
 import io
 import sqlite3
 import math
+import random
+import time
+import smtplib
+import base64
+import json
+import urllib.request
+import urllib.parse
+from email.message import EmailMessage
 from flask import Flask, request, render_template, redirect, url_for, session, Response, jsonify
 from werkzeug.utils import secure_filename
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -118,7 +126,8 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS incidents
                  (id INTEGER PRIMARY KEY, description TEXT, type TEXT, severity TEXT, lat REAL, lon REAL,
                   assigned_unit TEXT, distance_km REAL, image_file TEXT, eta_mins INTEGER,
-                  confidence REAL, status TEXT, backup_unit TEXT, ai_engine TEXT, ai_summary TEXT)''')
+                  confidence REAL, status TEXT, backup_unit TEXT, ai_engine TEXT, ai_summary TEXT,
+                  reporter_contact TEXT)''')
 
     for col in [
         "image_file TEXT",
@@ -127,7 +136,8 @@ def init_db():
         "status TEXT DEFAULT 'Dispatched'",
         "backup_unit TEXT DEFAULT ''",
         "ai_engine TEXT DEFAULT 'Local Naive Bayes'",
-        "ai_summary TEXT DEFAULT ''"
+        "ai_summary TEXT DEFAULT ''",
+        "reporter_contact TEXT DEFAULT ''"
     ]:
         try:
             c.execute(f"ALTER TABLE incidents ADD COLUMN {col}")
@@ -172,13 +182,161 @@ def find_nearest_unit(cursor, dept_type, lat, lon):
             min_dist = d
     return best_id, best_name, min_dist
 
-# --- 4. PUBLIC CITIZEN SOS ROUTES ---
+# --- 4. CITIZEN OTP HELPERS & PUBLIC CITIZEN SOS ROUTES ---
+def send_email_otp(to_email, otp):
+    mail_user = os.environ.get("MAIL_EMAIL", "").strip()
+    mail_pass = os.environ.get("MAIL_APP_PASSWORD", "").strip()
+    if not mail_user or not mail_pass:
+        return False, "Gmail SMTP not configured"
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = "Emergency SOS Portal - Verification OTP"
+        msg["From"] = mail_user
+        msg["To"] = to_email
+        msg.set_content(f"Your Emergency SOS verification OTP is: {otp}\n\nThis code is valid for 5 minutes.")
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=10) as server:
+            server.starttls()
+            server.login(mail_user, mail_pass)
+            server.send_message(msg)
+        return True, None
+    except Exception as e:
+        return False, str(e)
+
+def send_sms_otp(phone, otp):
+    fast2sms_key = os.environ.get("FAST2SMS_API_KEY", "").strip()
+    if fast2sms_key:
+        try:
+            payload = urllib.parse.urlencode({
+                "variables_values": otp,
+                "route": "otp",
+                "numbers": phone
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://www.fast2sms.com/dev/bulkV2",
+                data=payload,
+                headers={"authorization": fast2sms_key, "Content-Type": "application/x-www-form-urlencoded"}
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status == 200:
+                    return True, None
+        except Exception as e:
+            return False, str(e)
+
+    twilio_sid = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
+    twilio_token = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
+    twilio_from = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
+    if twilio_sid and twilio_token and twilio_from:
+        try:
+            to_number = phone if phone.startswith("+") else f"+91{phone}"
+            data = urllib.parse.urlencode({
+                "To": to_number,
+                "From": twilio_from,
+                "Body": f"Your Emergency SOS verification OTP is: {otp} (valid 5 mins)."
+            }).encode("utf-8")
+            auth_b64 = base64.b64encode(f"{twilio_sid}:{twilio_token}".encode("utf-8")).decode("utf-8")
+            req = urllib.request.Request(
+                f"https://api.twilio.com/2010-04-01/Accounts/{twilio_sid}/Messages.json",
+                data=data,
+                headers={"Authorization": f"Basic {auth_b64}"}
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if 200 <= resp.status < 300:
+                    return True, None
+        except Exception as e:
+            return False, str(e)
+
+    return False, "SMS provider not configured"
+
+@app.route("/citizen_login", methods=["GET", "POST"])
+def citizen_login():
+    if session.get("citizen_logged_in"):
+        return redirect(url_for("index"))
+
+    error = None
+    otp_sent = False
+    method = session.get("citizen_otp_method", "phone")
+    contact = session.get("citizen_otp_contact", "")
+    demo_otp = None
+    delivery_status = None
+
+    if request.method == "POST":
+        step = request.form.get("step", "send_otp")
+        if step == "send_otp":
+            method = request.form.get("method", "phone")
+            if method == "email":
+                contact = request.form.get("email", "").strip()
+                if not contact or "@" not in contact or "." not in contact.split("@")[-1]:
+                    error = "Please enter a valid Gmail or email address."
+            else:
+                method = "phone"
+                contact = request.form.get("phone", "").strip()
+                if not (contact.isdigit() and len(contact) == 10):
+                    error = "Please enter a valid 10-digit mobile number."
+
+            if not error:
+                otp = f"{random.randint(100000, 999999)}"
+                session["citizen_otp"] = otp
+                session["citizen_otp_contact"] = contact
+                session["citizen_otp_method"] = method
+                session["citizen_otp_expires"] = time.time() + 300  # 5 minutes
+
+                if method == "email":
+                    sent, reason = send_email_otp(contact, otp)
+                else:
+                    sent, reason = send_sms_otp(contact, otp)
+
+                otp_sent = True
+                if sent:
+                    delivery_status = f"OTP sent to {contact}."
+                else:
+                    demo_otp = otp
+                    delivery_status = f"Demo Mode ({reason})"
+
+        elif step == "verify_otp":
+            otp_sent = True
+            entered_otp = request.form.get("otp", "").strip()
+            saved_otp = session.get("citizen_otp")
+            expires_at = session.get("citizen_otp_expires", 0)
+
+            if not saved_otp or time.time() > expires_at:
+                error = "OTP has expired. Please request a new OTP."
+                otp_sent = False
+            elif entered_otp == saved_otp:
+                session["citizen_logged_in"] = True
+                session["citizen_contact"] = session.get("citizen_otp_contact", "")
+                for k in ("citizen_otp", "citizen_otp_expires", "citizen_otp_contact", "citizen_otp_method"):
+                    session.pop(k, None)
+                return redirect(url_for("index"))
+            else:
+                error = "Invalid 6-digit OTP. Please try again."
+
+    return render_template(
+        "citizen_login.html",
+        error=error,
+        otp_sent=otp_sent,
+        method=method,
+        contact=contact,
+        demo_otp=demo_otp,
+        delivery_status=delivery_status
+    )
+
+@app.route("/citizen_logout")
+def citizen_logout():
+    for k in ("citizen_logged_in", "citizen_contact", "citizen_otp", "citizen_otp_expires", "citizen_otp_contact", "citizen_otp_method"):
+        session.pop(k, None)
+    return redirect(url_for("citizen_login"))
+
 @app.route("/")
 def index():
-    return render_template("index.html", departments=ALL_DEPARTMENTS)
+    if not session.get("citizen_logged_in"):
+        return redirect(url_for("citizen_login"))
+    return render_template("index.html", departments=ALL_DEPARTMENTS, citizen_contact=session.get("citizen_contact", ""))
 
 @app.route("/report", methods=["POST"])
 def report():
+    if not session.get("citizen_logged_in"):
+        return redirect(url_for("citizen_login"))
+    reporter_contact = session.get("citizen_contact", "")
     desc = request.form["description"]
     selected_type = request.form["type"]
     lat = float(request.form["lat"])
@@ -243,9 +401,9 @@ def report():
             backup_unit = b_name
 
     c.execute("""INSERT INTO incidents
-                 (description, type, severity, lat, lon, assigned_unit, distance_km, image_file, eta_mins, confidence, status, backup_unit, ai_engine, ai_summary)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dispatched', ?, ?, ?)""",
-              (desc, etype, severity, lat, lon, best_unit, min_dist, image_filename, eta_mins, confidence, backup_unit, ai_engine, ai_summary))
+                 (description, type, severity, lat, lon, assigned_unit, distance_km, image_file, eta_mins, confidence, status, backup_unit, ai_engine, ai_summary, reporter_contact)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dispatched', ?, ?, ?, ?)""",
+              (desc, etype, severity, lat, lon, best_unit, min_dist, image_filename, eta_mins, confidence, backup_unit, ai_engine, ai_summary, reporter_contact))
     incident_id = c.lastrowid
     conn.commit()
     conn.close()
@@ -253,6 +411,7 @@ def report():
     return render_template(
         "index.html",
         departments=ALL_DEPARTMENTS,
+        citizen_contact=reporter_contact,
         success=True,
         incident_id=incident_id,
         etype=etype,
@@ -313,7 +472,11 @@ def admin_dashboard():
 
     conn = get_db()
     active_incidents = conn.execute("""
-        SELECT * FROM incidents
+        SELECT id, description, type, severity, lat, lon, assigned_unit, distance_km,
+               image_file, eta_mins, confidence, COALESCE(status, 'Dispatched'),
+               COALESCE(backup_unit, ''), COALESCE(ai_engine, 'Local Naive Bayes'),
+               COALESCE(ai_summary, ''), COALESCE(reporter_contact, '')
+        FROM incidents
         WHERE COALESCE(status, 'Dispatched') != 'Resolved'
         ORDER BY CASE severity
             WHEN 'Critical' THEN 1
@@ -322,7 +485,11 @@ def admin_dashboard():
     """).fetchall()
 
     resolved_incidents = conn.execute("""
-        SELECT * FROM incidents
+        SELECT id, description, type, severity, lat, lon, assigned_unit, distance_km,
+               image_file, eta_mins, confidence, COALESCE(status, 'Dispatched'),
+               COALESCE(backup_unit, ''), COALESCE(ai_engine, 'Local Naive Bayes'),
+               COALESCE(ai_summary, ''), COALESCE(reporter_contact, '')
+        FROM incidents
         WHERE status = 'Resolved'
         ORDER BY id DESC
     """).fetchall()
