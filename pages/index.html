@@ -162,6 +162,9 @@
                 <input type="hidden" id="lon" name="lon" value="77.5946">
 
                 <button type="submit" class="sos-submit">🚨 DISPATCH NEAREST RESCUE UNIT</button>
+                <a id="sms-fallback-btn" href="sms:112" onclick="prepareSmsFallback()" style="display:block; width:100%; margin-top:10px; text-align:center; background:#334155; color:white; text-decoration:none; padding:11px; border-radius:8px; font-size:13.5px; font-weight:600;">
+                    📵 Weak Signal? Send SOS via Offline SMS (112)
+                </a>
             </div>
         </form>
 
@@ -488,6 +491,15 @@
             };
 
             recognition.start();
+        }
+
+        function prepareSmsFallback() {
+            var lat = document.getElementById("lat").value || "12.9716";
+            var lon = document.getElementById("lon").value || "77.5946";
+            var dept = document.getElementById("dept_select").value || "Auto";
+            var desc = document.getElementById("desc_box").value.trim() || "Emergency assistance needed immediately";
+            var body = "SOS [" + dept + "] " + desc + " | Location: https://maps.google.com/?q=" + lat + "," + lon + " (" + lat + "," + lon + ")";
+            document.getElementById("sms-fallback-btn").href = "sms:112?body=" + encodeURIComponent(body);
         }
 
         renderLogs();
