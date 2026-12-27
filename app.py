@@ -140,7 +140,8 @@ def init_db():
                  (id INTEGER PRIMARY KEY, description TEXT, type TEXT, severity TEXT, lat REAL, lon REAL,
                   assigned_unit TEXT, distance_km REAL, image_file TEXT, eta_mins INTEGER,
                   confidence REAL, status TEXT, backup_unit TEXT, ai_engine TEXT, ai_summary TEXT,
-                  reporter_contact TEXT, citizen_email TEXT)''')
+                  reporter_contact TEXT, citizen_email TEXT, report_count INTEGER DEFAULT 1,
+                  created_at REAL DEFAULT 0)''')
 
     for col in [
         "image_file TEXT",
@@ -151,7 +152,9 @@ def init_db():
         "ai_engine TEXT DEFAULT 'Local Naive Bayes'",
         "ai_summary TEXT DEFAULT ''",
         "reporter_contact TEXT DEFAULT ''",
-        "citizen_email TEXT DEFAULT ''"
+        "citizen_email TEXT DEFAULT ''",
+        "report_count INTEGER DEFAULT 1",
+        "created_at REAL DEFAULT 0"
     ]:
         try:
             c.execute(f"ALTER TABLE incidents ADD COLUMN {col}")
@@ -341,6 +344,70 @@ def report():
 
     conn = get_db()
     c = conn.cursor()
+    now_ts = time.time()
+
+    # Smart Clustering: check active same-department incidents within 500m (0.5 km) in last 15 mins
+    recent_active = c.execute("""
+        SELECT id, lat, lon, assigned_unit, distance_km, eta_mins, COALESCE(backup_unit, ''),
+               COALESCE(confidence, 88.5), severity, COALESCE(report_count, 1)
+        FROM incidents
+        WHERE type=? AND COALESCE(status, 'Dispatched') != 'Resolved'
+          AND COALESCE(created_at, 0) >= ?
+        ORDER BY id DESC
+    """, (etype, now_ts - 900)).fetchall()
+
+    matched = None
+    for row in recent_active:
+        if calculate_distance(lat, lon, row[1], row[2]) <= 0.5:
+            matched = row
+            break
+
+    if matched:
+        incident_id, _, _, best_unit, min_dist, eta_mins, backup_unit, old_conf, old_sev, old_count = matched
+        new_count = old_count + 1
+        confidence = min(99.9, round(max(float(old_conf), float(confidence)) + 2.5, 1))
+        severity = "Critical" if (old_sev == "Critical" or severity == "Critical" or new_count >= 3) else old_sev
+        c.execute(
+            "UPDATE incidents SET report_count=?, confidence=?, severity=? WHERE id=?",
+            (new_count, confidence, severity, incident_id)
+        )
+        conn.commit()
+        conn.close()
+
+        notify_target = citizen_email or reporter_contact
+        notif_preview = (
+            f"Incident #{incident_id} Merged ({new_count} Citizens Reported) | Dept: {etype} | Severity: {severity} | "
+            f"Unit: {best_unit} (ETA {eta_mins} mins). Safety Tips: {safety_tips}"
+        )
+        notif_sent, notif_status = send_citizen_notification(
+            notify_target,
+            f"Emergency SOS #{incident_id} Update ({etype} - {severity})",
+            notif_preview
+        )
+        return render_template(
+            "index.html",
+            departments=ALL_DEPARTMENTS,
+            citizen_contact=reporter_contact,
+            citizen_name=session.get("citizen_name", ""),
+            success=True,
+            merged_duplicate=True,
+            report_count=new_count,
+            incident_id=incident_id,
+            etype=etype,
+            ai_detected=ai_detected,
+            severity=severity,
+            confidence=confidence,
+            unit=best_unit,
+            backup_unit=backup_unit,
+            dist=min_dist,
+            eta=eta_mins,
+            first_aid=safety_tips,
+            ai_engine=ai_engine,
+            ai_summary=ai_summary,
+            notif_sent=notif_sent,
+            notif_status=notif_status,
+            notif_preview=notif_preview
+        )
 
     # Primary Unit Allocation
     best_id, best_unit, min_dist = find_nearest_unit(c, etype, lat, lon)
@@ -361,9 +428,9 @@ def report():
             backup_unit = b_name
 
     c.execute("""INSERT INTO incidents
-                 (description, type, severity, lat, lon, assigned_unit, distance_km, image_file, eta_mins, confidence, status, backup_unit, ai_engine, ai_summary, reporter_contact, citizen_email)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dispatched', ?, ?, ?, ?, ?)""",
-              (desc, etype, severity, lat, lon, best_unit, min_dist, image_filename, eta_mins, confidence, backup_unit, ai_engine, ai_summary, reporter_contact, citizen_email))
+                 (description, type, severity, lat, lon, assigned_unit, distance_km, image_file, eta_mins, confidence, status, backup_unit, ai_engine, ai_summary, reporter_contact, citizen_email, report_count, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Dispatched', ?, ?, ?, ?, ?, 1, ?)""",
+              (desc, etype, severity, lat, lon, best_unit, min_dist, image_filename, eta_mins, confidence, backup_unit, ai_engine, ai_summary, reporter_contact, citizen_email, now_ts))
     incident_id = c.lastrowid
     conn.commit()
     conn.close()
@@ -450,7 +517,8 @@ def admin_dashboard():
         SELECT id, description, type, severity, lat, lon, assigned_unit, distance_km,
                image_file, eta_mins, confidence, COALESCE(status, 'Dispatched'),
                COALESCE(backup_unit, ''), COALESCE(ai_engine, 'Local Naive Bayes'),
-               COALESCE(ai_summary, ''), COALESCE(NULLIF(citizen_email, ''), COALESCE(reporter_contact, ''))
+               COALESCE(ai_summary, ''), COALESCE(NULLIF(citizen_email, ''), COALESCE(reporter_contact, '')),
+               COALESCE(report_count, 1)
         FROM incidents
         WHERE COALESCE(status, 'Dispatched') != 'Resolved'
         ORDER BY CASE severity
@@ -463,7 +531,8 @@ def admin_dashboard():
         SELECT id, description, type, severity, lat, lon, assigned_unit, distance_km,
                image_file, eta_mins, confidence, COALESCE(status, 'Dispatched'),
                COALESCE(backup_unit, ''), COALESCE(ai_engine, 'Local Naive Bayes'),
-               COALESCE(ai_summary, ''), COALESCE(NULLIF(citizen_email, ''), COALESCE(reporter_contact, ''))
+               COALESCE(ai_summary, ''), COALESCE(NULLIF(citizen_email, ''), COALESCE(reporter_contact, '')),
+               COALESCE(report_count, 1)
         FROM incidents
         WHERE status = 'Resolved'
         ORDER BY id DESC
@@ -471,8 +540,9 @@ def admin_dashboard():
 
     resources = conn.execute("SELECT * FROM resources ORDER BY type, name").fetchall()
 
-    # Analytics counts across all incidents
+    # Analytics counts & historical heatmap points across all incidents
     all_rows = conn.execute("SELECT type, severity FROM incidents").fetchall()
+    heatmap_points = conn.execute("SELECT lat, lon, severity FROM incidents").fetchall()
     conn.close()
 
     dept_counts = {d: 0 for d in ALL_DEPARTMENTS}
@@ -490,8 +560,27 @@ def admin_dashboard():
         resources=resources,
         departments=ALL_DEPARTMENTS,
         dept_counts=dept_counts,
-        sev_counts=sev_counts
+        sev_counts=sev_counts,
+        heatmap_points=heatmap_points
     )
+
+# --- 6. RESPONDER / DRIVER VIEW ---
+@app.route("/unit/<path:unit_name>")
+def responder_view(unit_name):
+    conn = get_db()
+    unit = conn.execute(
+        "SELECT id, name, type, lat, lon, status FROM resources WHERE name=?",
+        (unit_name,)
+    ).fetchone()
+    incident = conn.execute("""
+        SELECT id, description, type, severity, lat, lon, distance_km, eta_mins,
+               image_file, COALESCE(status, 'Dispatched'), COALESCE(report_count, 1)
+        FROM incidents
+        WHERE (assigned_unit=? OR backup_unit=?) AND COALESCE(status, 'Dispatched') != 'Resolved'
+        ORDER BY id DESC LIMIT 1
+    """, (unit_name, unit_name)).fetchone()
+    conn.close()
+    return render_template("unit.html", unit_name=unit_name, unit=unit, incident=incident)
 
 # Advance Incident Status Lifecycle: Dispatched -> En Route -> On Scene -> Resolved
 @app.route("/advance_status/<int:inc_id>")
