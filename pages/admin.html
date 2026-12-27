@@ -58,15 +58,40 @@
 
         .btn-step { background: #0284c7; color: white; padding: 5px 9px; border: none; border-radius: 4px; font-size: 11.5px; cursor: pointer; margin-bottom: 4px; }
         .btn-resolve { background: #16a34a; color: white; padding: 5px 9px; border: none; border-radius: 4px; font-size: 11.5px; cursor: pointer; }
+
+        #admin-lock-screen { min-height: 100vh; background: #0f172a; color: white; display: flex; justify-content: center; align-items: center; padding: 16px; }
+        .lock-card { background: #1e293b; padding: 35px; border-radius: 10px; width: 100%; max-width: 360px; box-shadow: 0 4px 15px rgba(0,0,0,0.4); }
+        .lock-card h2 { margin-top: 0; margin-bottom: 12px; }
+        .lock-card input, .lock-card button { width: 100%; padding: 12px; margin: 10px 0; border-radius: 6px; border: none; box-sizing: border-box; font-size: 14px; }
+        .lock-card input { background: #334155; color: white; border: 1px solid #475569; }
+        .lock-card button { background: #3b82f6; color: white; font-weight: bold; cursor: pointer; }
+        .lock-card button:hover { background: #2563eb; }
+        .lock-error { display: none; color: #f87171; font-size: 14px; margin-bottom: 10px; }
+        .lock-back { color: #94a3b8; text-decoration: none; font-size: 14px; display: block; text-align: center; margin-top: 15px; }
     </style>
 </head>
 <body>
+    <div id="admin-lock-screen">
+        <div class="lock-card">
+            <h2>🔒 Admin Portal Login</h2>
+            <div id="admin-lock-error" class="lock-error"></div>
+            <form onsubmit="unlockAdmin(event)">
+                <input type="text" id="admin-user" placeholder="Username (admin)" required>
+                <input type="password" id="admin-pass" placeholder="Password (admin123)" required>
+                <button type="submit">Unlock Command Center</button>
+            </form>
+            <a href="./index.html" class="lock-back">← Back to Public SOS Page</a>
+        </div>
+    </div>
+
+    <div id="admin-portal-content" style="display:none;">
     <div class="navbar">
         <h2 style="margin:0;">🛡️ Multi-Dept AI Command Center</h2>
         <div>
             <button class="btn-top" onclick="renderAll()" style="background:#0284c7; border:none;">🔄 Refresh Now</button>
             <button class="btn-top" onclick="playSiren()" style="background:#dc2626; border:none;">🔊 Test Siren</button>
             <a href="./index.html" class="btn-top" style="color:#38bdf8;">+ Citizen SOS</a>
+            <button class="btn-top" onclick="lockAdmin()" style="color:#f87171;">🔒 Lock & Logout</button>
         </div>
     </div>
 
@@ -161,6 +186,7 @@
                 </div>
             </div>
         </div>
+    </div>
     </div>
 
     <script>
@@ -384,6 +410,39 @@
         }
 
         renderAll();
+
+        function showAdminPortal() {
+            document.getElementById("admin-lock-screen").style.display = "none";
+            document.getElementById("admin-portal-content").style.display = "block";
+            renderAll();
+            setTimeout(() => map.invalidateSize(), 150);
+        }
+
+        function unlockAdmin(event) {
+            event.preventDefault();
+            var u = document.getElementById("admin-user").value.trim();
+            var p = document.getElementById("admin-pass").value;
+            var err = document.getElementById("admin-lock-error");
+            if (u === "admin" && p === "admin123") {
+                err.style.display = "none";
+                sessionStorage.setItem("admin_unlocked", "1");
+                showAdminPortal();
+            } else {
+                err.textContent = "Invalid Admin Credentials!";
+                err.style.display = "block";
+            }
+        }
+
+        function lockAdmin() {
+            sessionStorage.removeItem("admin_unlocked");
+            document.getElementById("admin-portal-content").style.display = "none";
+            document.getElementById("admin-lock-screen").style.display = "flex";
+            document.getElementById("admin-pass").value = "";
+        }
+
+        if (sessionStorage.getItem("admin_unlocked") === "1") {
+            showAdminPortal();
+        }
     </script>
 </body>
 </html>
